@@ -31,9 +31,17 @@ Two rules about what may be added:
     clang built=1 gone=1 live=0: the same program, one leaked exception object,
     and identical output above the ledger line.
 
-One is here now (open.sh counts): two-phase-lookup-late-name, the over-acceptance
-the token-replay decision costs, kept so it is counted rather than described
-(docs/CONFORMANCE.md, "A name declared after a template is found inside it").
+Four are here now (open.sh counts), all valid C++11 that cpp11 1.90 refuses and 1.28 compiled:
+lambda-default-capture (a lambda body declaring a name the function has as a parameter),
+nullptr (decltype(nullptr) as a parameter type) and trailing-return-type (`auto main() -> int`).
+nullptr-exact-match came from tests/overload for the same decltype(nullptr) fault. Seven more
+1.90 faults are about names, not programs, so they are .nonames lines that begin OPEN FAULT in
+tests/cases (names.sh prints them every run): volatile-object and volatile-pointer-itself (top-level
+volatile kept in a parameter's name), template-arg-unsigned-name (C++20's Tn marker),
+inheriting-constructor-template, static-reference-temporary and static-reference-member-temporary,
+and throw-pointer-base-adjust.
+two-phase-lookup-late-name, the over-acceptance the token-replay decision cost, is closed: 1.90
+refuses it where clang does, and it is in tests/cases with its .error.
 Both halves of the movement below are the point. **Five of
 the original fourteen have been mended and moved out** with their .expected,
 which is the movement the rule above asks for: capture-default-this,

@@ -7,7 +7,7 @@ int main() {
     const std::string &c = s;
     s.at(1) = 'X';
     int caught = 0;
-    try { s.at(3) = 'q'; } catch (std::out_of_range &e) { caught = 1; std::printf("%s ", e.what()); }
+    try { s.at(3) = 'q'; } catch (std::out_of_range &e) { caught = 1; std::printf("%s ", e.what()[0] ? "what" : "empty"); }   // its text is each library's own
     std::printf("%s %c %d\n", s.c_str(), c.at(0), caught);
     return 0;
 }

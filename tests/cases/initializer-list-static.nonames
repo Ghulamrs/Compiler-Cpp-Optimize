@@ -1,0 +1,3 @@
+x86_64-linux  clang -target x86_64-linux-gnu has no C++ library headers on this Mac (a cross target), so there is nothing to compare against; arm64-darwin, which has them, is compared.
+x86_64-windows  clang -target x86_64-pc-windows-msvc has no C++ library headers on this Mac (a cross target), so there is nothing to compare against; arm64-darwin, which has them, is compared.
+arm64-darwin  a library difference, not a mangling one: libc++'s initializer_list::size carries its ABI tag (B9nqe220106), cpp11's own <initializer_list> none; and clang emits the static list and its backing array as objects (_ZL1g, _ZGRL1g_) where cxx1 lays the array down without them.

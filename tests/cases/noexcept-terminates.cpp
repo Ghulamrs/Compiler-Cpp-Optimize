@@ -11,8 +11,7 @@
 // The output stops at "before", which is the whole point: nothing after the
 // throw runs, and the handler never reports. stdout is flushed first because a
 // process that aborts does not flush it.
-extern "C" int printf(const char *, ...);
-extern "C" int fflush(void *);
+#include <stdio.h>
 
 void escapes() noexcept { throw 1; }
 
@@ -24,6 +23,8 @@ int main() {
     keepsIt();
     printf("before\n");
     fflush(0);
+    // what the runtime writes on its way to abort differs on each platform (libc++abi, libstdc++, the CRT)
+    fclose(stderr);
     try { escapes(); } catch (int) { printf("caught - and should not have\n"); }
     printf("returned - and should not have\n");
     return 0;

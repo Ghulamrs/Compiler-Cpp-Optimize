@@ -1,0 +1,2 @@
+x86_64-linux  OPEN FAULT (cpp11 1.90): an inherited constructor template is spelled with the substituted parameters (_ZN3DCTCI22CTEd) where clang writes the template's arguments and pattern (_ZN3DCTCI22CTIdEET_); and the C1 forms clang does not emit.
+arm64-darwin  OPEN FAULT (cpp11 1.90): an inherited constructor template is spelled with the substituted parameters (__ZN3DCTCI12CTEd) where clang writes __ZN3DCTCI12CTIdEET_; and the C1 forms clang does not emit.

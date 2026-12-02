@@ -1,0 +1,6 @@
+// A refusal case up to 1.28 (static-reference-temporary-refused): cpp11 1.90 compiles it, and its output and exit status are clang's.
+// A reference at file scope bound to a temporary. [class.temporary]/5 gives
+// the temporary the reference's lifetime, which here is the program's - so it
+// would need static storage of its own. Refused by name; a named object binds.
+const int &r = 5;
+int main() { return r - 5; }

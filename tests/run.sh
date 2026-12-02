@@ -6,9 +6,7 @@
 # second kind is how a refusal is tested: a compiler that stops is doing its
 # job, and the message it stops with is part of what is being checked.
 #
-# A case may carry <case>.flags, words added to its compile line - the
-# -keep-going cases, whose .error is the summary line that only a run reaching
-# every one of their errors prints.
+# A case may carry <case>.flags, words added to its compile line.
 #
 # This suite runs where cxx1 can also assemble and link - it is the host-target
 # suite. Assembly for the other two targets is checked by tests/emit.sh, which

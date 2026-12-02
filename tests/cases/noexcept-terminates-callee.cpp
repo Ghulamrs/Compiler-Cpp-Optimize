@@ -20,6 +20,12 @@
 // terminated before propagates now.
 extern "C" int printf(const char *, ...);
 extern "C" int fflush(void *);
+#include <exception>
+extern "C" void abort();
+
+// std::terminate's own handler writes a line of the runtime's to stderr, a different one on each
+// platform; this one writes the same word everywhere, which also shows it was terminate that ran.
+void onTerminate() { printf("terminate\n"); fflush(0); abort(); }
 
 void thrower() { throw 2; }
 void quiet() noexcept { printf("q "); }
@@ -45,6 +51,7 @@ int withLocal() noexcept { R r(1); return r.n + five(); }
 int ordinary() { thrower(); return 0; }
 
 int main() {
+    std::set_terminate(onTerminate);
     printf("%d ", withLocal());
     printf("%d ", catches());
     printf("%d ", leaf());

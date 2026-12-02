@@ -1,1 +1,1 @@
-is a member of a union, and its class 'In' has a constructor, destructor or assignment of its own - a union holding one is not supported yet
+is deleted - the compiler would write it

@@ -1,0 +1,2 @@
+x86_64-linux  OPEN FAULT (cpp11 1.90): an int *volatile parameter keeps its top-level volatile in the name (_Z1fVPi), which [dcl.fct]/5 deletes: clang writes _Z1fPi.
+arm64-darwin  OPEN FAULT (cpp11 1.90): the same top-level volatile in the name (__Z1fVPi; clang __Z1fPi).

@@ -1,0 +1,2 @@
+x86_64-linux  cxx1 emits the C1 form of an inline constructor or destructor beside the C2 where clang emits only the C2 a use asks for - the difference implicit-move.nonames records; C1 and C2 are identical here and both mergeable. cxx1 also writes a cleanup pad (_Unwind_Resume and the personality reference) for the union's own constructor where clang needs none.
+arm64-darwin  cxx1 writes a cleanup pad (_Unwind_Resume) for the union's own constructor where clang needs none.

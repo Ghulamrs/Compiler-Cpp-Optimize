@@ -1,0 +1,1 @@
+x86_64-windows  OPEN FAULT (cpp11 1.90): the lifetime-extended temporary of a static reference is ?$RT1@?r@@3AEBHEB where clang writes ?$RT1@r@@3AEBHEB - an extra ? before the name.

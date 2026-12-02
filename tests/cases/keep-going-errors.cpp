@@ -1,4 +1,4 @@
-// -keep-going: every error of the file is reported, each from where it is, and the parse
+// Every error of the file is reported (1.90 does it by default; -keep-going is gone), each from where it is, and the parse
 // goes on from the next declaration - inside a namespace and an extern "C" block as well as
 // at file scope. Nothing here cascades: no later declaration names a failed one.
 int fine() { return 1; }
