@@ -11,10 +11,14 @@
 #ifndef _CC1_STDDEF_H
 #define _CC1_STDDEF_H
 
+#include <_gride.h>
+
 // Everything here is the C library, so it is named the way C names it.
 // Without this the compiler would give every declaration below a C++
 // linkage name and ask the linker for a symbol libc has never had.
+#ifdef __cplusplus
 extern "C" {
+#endif
 
 
 #ifdef _WIN32
@@ -44,6 +48,34 @@ typedef long          ptrdiff_t;
 
 #endif
 
+// wchar_t, a keyword in C++ and a typedef in C: two bytes and unsigned on
+// Windows and the C6000 (measured with cl6x: WCHAR_MIN 0, WCHAR_MAX 65535,
+// L"ab" six), four and signed on glibc and Darwin.
+#ifndef __cplusplus
+#if defined(_WIN32) || defined(__TMS320C6X__)
+typedef unsigned short wchar_t;
+#else
+typedef int wchar_t;
+#endif
+#endif
+
+// **max_align_t, C11's and [support.types]/5's: the most aligned scalar**, as
+// each platform's own header has it. cl's <cstddef> makes it `double`, Apple's
+// clang `long double`; glibc's two-member struct is what reaches x87's 16 on
+// x86_64-linux.
+#ifdef _GRIDE_C99_LIBRARY
+#if defined(_WIN32)
+typedef double max_align_t;
+#elif defined(__APPLE__) || defined(__TMS320C6X__)
+typedef long double max_align_t;
+#else
+typedef struct {
+    long long __max_align_ll;
+    long double __max_align_ld;
+} max_align_t;
+#endif
+#endif
+
 // glibc spells this ((void *)0). Here it is 0, because a null pointer constant
 // in C is an integer constant expression with value zero, and this compiler
 // accepts that in every place a pointer is wanted. The difference shows only
@@ -58,5 +90,7 @@ typedef long          ptrdiff_t;
 #define offsetof(type, member) ((size_t)&(((type *)0)->member))
 
 
+#ifdef __cplusplus
 }  // extern "C"
+#endif
 #endif

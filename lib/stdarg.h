@@ -1,12 +1,15 @@
 #ifndef _STDARG_H
 #define _STDARG_H
 
-#include <stddef.h>  // size_t, for vsnprintf
+#include <_gride.h>
+#include <stddef.h>  // size_t, for vsnprintf and Microsoft's _vsnprintf (C90's too)
 
 // Everything here is the C library, so it is named the way C names it.
 // Without this the compiler would give every declaration below a C++
 // linkage name and ask the linker for a symbol libc has never had.
+#ifdef __cplusplus
 extern "C" {
+#endif
 
 
 /* Three targets, two va_lists, and the split is not where you would guess.
@@ -44,7 +47,9 @@ extern "C" {
 typedef char *va_list;
 #define va_start(ap, last) __builtin_va_start(&(ap))
 #define va_arg(ap, type)   __builtin_va_arg(&(ap), type)
+#ifdef _GRIDE_C99_LIBRARY
 #define va_copy(d, s)      ((d) = (s))
+#endif
 
 #else
 
@@ -60,7 +65,9 @@ typedef struct __va_list_tag {
 typedef __va_list_tag va_list[1];
 #define va_start(ap, last) __builtin_va_start(ap)
 #define va_arg(ap, type)   __builtin_va_arg(ap, type)
+#ifdef _GRIDE_C99_LIBRARY
 #define va_copy(d, s)      ((d)[0] = (s)[0])
+#endif
 
 #endif
 
@@ -71,14 +78,24 @@ typedef __va_list_tag va_list[1];
  * end. */
 #define va_end(ap)         ((void)0)
 
-/* The four <stdio.h> functions that take a va_list, vsnprintf being C99's. They live here and not
+/* The <stdio.h> functions that take a va_list, vsnprintf and the vscanf three being C99's. They live here and not
  * there because that is where va_list is: a file that never asked for stdarg.h
  * has no use for them and should not have the name in scope. */
 int vprintf(const char *, va_list);
 int vfprintf(void *, const char *, va_list);
 int vsprintf(char *, const char *, va_list);
+/* Microsoft's: at most n characters, the NUL only where there is room for it, and -1 when the text did not fit
+   (docs\Runtime_Design.md 9.4) - not vsnprintf, which always ends the text and answers its whole length. */
+int _vsnprintf(char *, size_t, const char *, va_list);
+#ifdef _GRIDE_C99_LIBRARY
 int vsnprintf(char *, size_t, const char *, va_list);
+int vscanf(const char *, va_list);
+int vfscanf(void *, const char *, va_list);
+int vsscanf(const char *, const char *, va_list);
+#endif
 
 
+#ifdef __cplusplus
 }  // extern "C"
+#endif
 #endif

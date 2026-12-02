@@ -1,7 +1,7 @@
 // ctype.h - the character classifications.
 //
 // Prototypes only, the way <stdio.h> and <math.h> are: the implementations
-// arrive from the host's C library at link time. All twelve are real exported
+// arrive from the host's C library at link time. All of them are real exported
 // functions on every one of the three targets, which is not true of everything
 // in the standard library - see the note about the UCRT's inlined stdio in
 // help/command-lines.md.
@@ -19,14 +19,21 @@
 #ifndef _CC1_CTYPE_H
 #define _CC1_CTYPE_H
 
+#include <_gride.h>
+
 // Everything here is the C library, so it is named the way C names it.
 // Without this the compiler would give every declaration below a C++
 // linkage name and ask the linker for a symbol libc has never had.
+#ifdef __cplusplus
 extern "C" {
+#endif
 
 
 int isalnum(int c);
 int isalpha(int c);
+#ifdef _GRIDE_C99_LIBRARY
+int isblank(int c);
+#endif
 int iscntrl(int c);
 int isdigit(int c);
 int isgraph(int c);
@@ -41,5 +48,7 @@ int tolower(int c);
 int toupper(int c);
 
 
+#ifdef __cplusplus
 }  // extern "C"
+#endif
 #endif

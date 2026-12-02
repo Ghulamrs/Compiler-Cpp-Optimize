@@ -42,6 +42,9 @@ endif
 INCDIR   = $(CURDIR)/lib
 # The C++ headers, which wrap the C ones above rather than replacing them.
 CXXINCDIR = $(CURDIR)/include
+# The Microsoft CRT's own headers (io.h, direct.h, windows.h ...), searched after the C ones: GRIDE's
+# toolchain/include/win, as lib/ is its toolchain/include/c.
+WININCDIR = $(CURDIR)/lib/win
 # -version's "Built" is __DATE__ and __TIME__, the build host's local time: Pakistan's here,
 # whichever host builds - the Linux box keeps UTC, and its stamps were five hours early (C6).
 export TZ := Asia/Karachi
@@ -49,15 +52,16 @@ export TZ := Asia/Karachi
 # time as well as naming the library, and getting only the library gives a
 # binary that links and then misbehaves when it runs its threads.
 #
-# c++14, and src/ is written to it. The one thing that ever wanted C++17 was
+# c++14, and src/ is written to it - the standard GRIDE's cxx1.vcxproj builds it with (stdcpp14). The one thing that ever wanted C++17 was
 # std::string_view, for the borrowed text an operand carries; src/backend/
 # Spelling.h has a small Str of its own in its place, and nothing else in src/
 # reaches past C++14. Apple's libc++ hands you string_view in C++14 mode
 # anyway, so a Mac build will not catch that kind of slip - g++ on the box
 # will, which is the reason to build there before believing it.
-CXXFLAGS = -std=c++11 -O2 -g -Wall -Wextra -Werror -pedantic -pthread \
+CXXFLAGS = -std=c++14 -O2 -g -Wall -Wextra -Werror -pedantic -pthread \
            -DCXX1_INCLUDE_DIR='"$(INCDIR)"' \
-           -DCXX1_CXX_INCLUDE_DIR='"$(CXXINCDIR)"'
+           -DCXX1_CXX_INCLUDE_DIR='"$(CXXINCDIR)"' \
+           -DCXX1_WIN_INCLUDE_DIR='"$(WININCDIR)"'
 # src/backend holds one file per platform: the sizes its types measure, the ABI
 # facts the front end has to know, and the code generator when there is one.
 # src/parser holds the twelve files one class is split over - see its Parser.cpp.

@@ -416,7 +416,7 @@ private:
         // **A friend defined inside the class is not a member of it**, and belongs to the namespace
         // the class was in, wherever the specialization was asked for.
         bool freeFunction = false;
-        std::vector<std::string> friendNamespace;
+        std::vector<std::string> friendNamespace{};   // a default, as freeFunction has: clang's -Wextra wants one
         static std::size_t npos() { return (std::size_t)-1; }
     };
     std::vector<PendingBody> pendingBodies_;
@@ -3544,7 +3544,7 @@ private:
         const Expr *placeholder; long long serial;
         std::vector<std::size_t> set; std::string key; const Type *cls; std::size_t pos;
         // Function templates of the name: their specializations join the set once a type is wanted.
-        std::vector<TemplateDecl> templates;
+        std::vector<TemplateDecl> templates{};   // a default: clang's -Wextra wants one where a row leaves it out
     };
     // [temp.deduct.funcaddr]: each template's specialization of the function type `target` names, made.
     std::vector<std::size_t> specializationsFor(const std::vector<TemplateDecl> &templates, const Type *target,
