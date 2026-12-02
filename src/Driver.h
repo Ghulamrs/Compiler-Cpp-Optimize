@@ -34,6 +34,7 @@ private:
     bool toStdout_ = false;
     bool timing_ = false;
     bool assemblyOnly_ = false;
+    bool cAsCpp_ = false;       // -xc++ (TI's --cpp_default): a .c file is C++ here, by the caller's word
     bool preprocessOnly_ = false;
     bool debug_ = false;
     int optimize_ = 0;

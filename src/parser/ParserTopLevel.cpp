@@ -120,6 +120,7 @@ void Parser::topLevel(Program &program) {
             // namespace's names answer an unqualified lookup for the rest of
             // the file, which is the whole of what it is for.
             usingNamespaces_.push_back(opened);
+            noteDirective(opened);
             return;
         }
         const std::size_t namePos = peek().pos;
@@ -237,6 +238,7 @@ void Parser::topLevel(Program &program) {
         // The directive names the namespace an alias stands for, [namespace.alias]/2.
         const std::string resolved = resolveNamespaceName(opened);
         usingNamespaces_.push_back(resolved.empty() ? opened : resolved);
+        noteDirective(usingNamespaces_.back());
         return;
     }
 

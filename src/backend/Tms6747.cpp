@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+bool skipped(const char *pass);   // CPP11_C6XSKIP, optimizer/C6xSched.cpp
+
 static int align8(int n) { return (n + 7) / 8 * 8; }
 
 // ---- the target: sizes for a 32-bit C6000 (EABI) -------------------------
@@ -69,7 +71,9 @@ const Abi &Tms6747Backend::abi() const {
 const char *const *Tms6747Backend::identityMacros() const {
     static const char *const kMacros[] = {
         "__tms320c6x__=1", "__TMS320C6X__=1", "__TMS320C6700__=1",
-        "__TMS320C6740__=1", "__C6X__=1", "__LITTLE_ENDIAN__=1", nullptr
+        "__TMS320C6740__=1", "__C6X__=1", "__LITTLE_ENDIAN__=1",
+        // TI's cl6x spellings, which its headers and its users' code test (the electrical engineer's trial)
+        "_TMS320C6X=1", "_TMS320C6740=1", "__TI_EABI__=1", "__little_endian__=1", nullptr
     };
     return kMacros;
 }
@@ -214,20 +218,28 @@ static const int kSaveBytes = 40;   // under A15 whatever is saved, so a local's
 // dst = A15 - saveBytes_ - off, past the saved registers; the stack parameters lie at A15 + 4 on.
 // dst is an A-file register. This is the one place a local's address is formed: on the first
 // walk, forming one costs the local its register, and records the slot's extent for the layout.
-void Tms6747::localAddr(int off, const char *dst, int size, int align) {
+//
+// **A local object's address is marked with the object's bytes** at -O2 (object, from genAddr of the local itself):
+// `SUBAW A15!o232_64, 58, A4` says that A4 is the start of the 64 bytes at A15 - 232. Whatever is reached from it by
+// adding to it lies in those bytes - C's pointer arithmetic leaves an object only to its end - so the pipeliner tells
+// `C[i][j] = s` from the loads of `A[i][k]` and `B[k][j]` of three local arrays whose indices it cannot bound (the 4x4
+// product of the electrical engineer's kernel_bench). The scheduler takes the mark off.
+void Tms6747::localAddr(int off, const char *dst, int size, int align, bool object) {
     if (planning_) {
         if (!plainAccess_) slots_[localBase_ + off].addressed = true;
         noteExtent(localBase_ + off, size, align);
         slots_[localBase_ + off].winUses += 1 << (loopDepth_ > 4 ? 12 : 3 * loopDepth_);   // SUBAW reaches 124
     }
     off = saveBytes_ + placed(localBase_ + off);
+    const std::string base = object && optimize_ >= 2 && size > 0 && !::skipped("objects")
+                                 ? "A15" + std::string(c6xObjectMark()) + std::to_string(off) + "_" + std::to_string(size) : std::string("A15");
     if (off >= 0 && off <= 31) {
-        out_ << "\tSUB\tA15, " << off << ", " << dst << "\n";
+        out_ << "\tSUB\t" << base << ", " << off << ", " << dst << "\n";
     } else if (optimize_ > 0 && off % 4 == 0 && off / 4 <= 31) {
-        out_ << "\tSUBAW\tA15, " << off / 4 << ", " << dst << "\n";   // one word, the .D unit's scaled form
+        out_ << "\tSUBAW\t" << base << ", " << off / 4 << ", " << dst << "\n";   // one word, the .D unit's scaled form
     } else {
         movImm("A0", off);
-        out_ << "\tSUB\tA15, A0, " << dst << "\n";
+        out_ << "\tSUB\t" << base << ", A0, " << dst << "\n";
     }
 }
 
@@ -347,6 +359,20 @@ bool Tms6747::frameSlot(const Expr &e, int &disp) {
     return false;
 }
 
+// **A local scalar no pointer can reach** - its address never formed (localAddr's plain access, a member's, a cast's would
+// have marked the slot addressed on the first walk) and the frame small enough that every access to it is an `*-A15(k)`
+// operand - is marked so in the text (c6xPrivateMark): a store through a pointer cannot change it, so -O2's passes may keep
+// its load out of a loop that stores through pointers, and order such accesses freely. Volatile ones are not.
+bool Tms6747::privateSlot(const Expr &e) {
+    const Var *v = dynamic_cast<const Var *>(&e);
+    if (planning_ || optimize_ < 2 || v == nullptr || !v->isLocal() || v->type() == nullptr) return false;
+    const Type *t = v->type();
+    if (t->isVolatile() || t->isStructOrUnion() || t->isArray() || t->isFunction()) return false;
+    if (frame_ + saveBytes_ + 64 > 32767) return false;
+    std::map<int, Slot>::const_iterator s = slots_.find(localBase_ + v->offset());
+    return s != slots_.end() && !s->second.addressed;
+}
+
 // The ucst5 form holds 31 units of the access size, the register form 32767 (MVK into A0).
 bool Tms6747::frameFits(int disp, int size) {
     int k = disp < 0 ? -disp : disp;
@@ -355,10 +381,10 @@ bool Tms6747::frameFits(int disp, int size) {
 
 // The operand naming the frame slot at disp for an access of size bytes: `*-A15(k)` where k
 // fits, the scaled register form past that, A0 written. The caller asked frameFits first.
-std::string Tms6747::frameOperand(int disp, int size) {
+std::string Tms6747::frameOperand(int disp, int size, bool priv) {
     int k = disp < 0 ? -disp : disp;
     const char *sign = disp < 0 ? "-" : "+";
-    if (k / size <= 31) return std::string("*") + sign + "A15(" + std::to_string(k) + ")";
+    if (k / size <= 31) return std::string("*") + sign + "A15(" + std::to_string(k) + ")" + (priv ? c6xPrivateMark() : "");
     out_ << "\tMVK\t" << k / size << ", A0\n";
     return std::string("*") + sign + "A15[A0]";
 }
@@ -654,7 +680,7 @@ void Tms6747::genAddr(const Expr &e) {
     if (const Var *v = dynamic_cast<const Var *>(&e)) {
         if (v->isLocal()) {
             const Type *t = v->type();   // null where the parser typed the object through its Assign alone
-            localAddr(v->offset(), "A4", t ? t->size(target_) : 4, t ? t->align(target_) : 4);
+            localAddr(v->offset(), "A4", t ? t->size(target_) : 4, t ? t->align(target_) : 4, t != nullptr);
             return;
         }
         // A global, or a function: its address goes through the register the planner gave it, if any.
@@ -950,6 +976,48 @@ void Tms6747::genTruth(const Expr &e) {
     out_ << "\tXOR\t1, A4, A4\n";  // A4 = (value != 0) ? 1 : 0
 }
 
+// **A ?: of cheap arms is a select** (-O2, 1.88): the condition and both arms evaluated, the then-value kept by the
+// expression stack, and `[A1] MV A6, A4` choosing - no branch, so none of its five delay slots. A Q15 FIR's saturation,
+// `acc > 32767 ? 32767 : (acc < -32768 ? -32768 : acc)`, was two branches an output sample. What is not cheap keeps the
+// walker's branches: an arm with a call, a store, a volatile access or a division is evaluated only when it is taken.
+bool Tms6747::cheapValue(const Expr &e, int depth) const {
+    if (depth > 8 || touchesVolatile(e)) return false;
+    const Type *t = e.type();
+    if (t == nullptr || t->isFloating() || t->isStructOrUnion() || t->isArray() || t->isFunction() || t->isVoid() || t->isVolatile() || t->isReference()) return false;
+    if (isWide(t) || t->size(target_) > 4) return false;
+    if (dynamic_cast<const Num *>(&e)) return true;
+    if (dynamic_cast<const Var *>(&e)) return true;
+    if (const Cast *c = dynamic_cast<const Cast *>(&e)) return cheapValue(c->value(), depth + 1);
+    // -x, +x, ~x, !x; never *p, which `p ? *p : 0` must not read where p is null
+    if (const Unary *u = dynamic_cast<const Unary *>(&e))
+        return (u->op() == '-' || u->op() == '+' || u->op() == '~' || u->op() == '!') && cheapValue(u->operand(), depth + 1);
+    if (const Binary *b = dynamic_cast<const Binary *>(&e)) {
+        switch (b->op()) {
+        case BinOp::Add: case BinOp::Sub: case BinOp::BitAnd: case BinOp::BitOr: case BinOp::BitXor:
+        case BinOp::Shl: case BinOp::Shr: case BinOp::Eq: case BinOp::Ne: case BinOp::Lt: case BinOp::Le:
+        case BinOp::Gt: case BinOp::Ge:
+            return cheapValue(b->lhs(), depth + 1) && cheapValue(b->rhs(), depth + 1);
+        default:
+            return false;
+        }
+    }
+    if (const Conditional *c = dynamic_cast<const Conditional *>(&e))
+        return cheapValue(c->cond(), depth + 1) && cheapValue(c->thenArm(), depth + 1) && cheapValue(c->elseArm(), depth + 1);
+    return false;
+}
+
+void Tms6747::visit(const Conditional &n) {
+    if (optimize_ < 2 || ::skipped("select") || !cheapValue(n, 0)) { Walker::visit(n); return; }
+    n.cond().accept(*this);                       // nonzero is taken, as [A1] reads it
+    push();
+    n.thenArm().accept(*this);
+    push();
+    n.elseArm().accept(*this);
+    pop("A6");
+    pop("A1");
+    out_ << "\t[A1]\tMV\tA6, A4\n";
+}
+
 // ---- expressions ---------------------------------------------------------
 void Tms6747::visit(const Num &n) {
     if (n.type()->isFloating()) { fpConst(n.type(), static_cast<double>(n.dvalue()), "A4"); return; }
@@ -963,7 +1031,7 @@ void Tms6747::visit(const Var &n) {
     if (const std::string *r = regFor(n)) { regRead(*r, isWide(n.type())); return; }
     int disp;
     if (!n.type()->isArray() && !n.type()->isStructOrUnion() && frameSlot(n, disp) && frameFits(disp, accessSize(n.type()))) {
-        loadFrom(n.type(), frameOperand(disp, accessSize(n.type())));
+        loadFrom(n.type(), frameOperand(disp, accessSize(n.type()), privateSlot(n)));
         return;
     }
     plainAccess_ = regCandidate(n);
@@ -1039,12 +1107,18 @@ void Tms6747::planRegisters(const Function &fn) {
     // frame; one with a loop keeps the callee-saved set, the pipeliner wanting A16-A23 for the loop's values.
     static const char *const kLeaf[] = { "A16", "A17", "A18", "A19", "A20", "A21", "A22", "A23" };
     leaf_ = !hasCall_ && !hasLoop_ && !fn.hasLandingPads() && !fn.isVariadic();
-    const char *const *kRegs = leaf_ ? kLeaf : hasCall_ ? kCaller : kSaved;
+    std::vector<const char *> kRegs((leaf_ ? kLeaf : hasCall_ ? kCaller : kSaved), (leaf_ ? kLeaf : hasCall_ ? kCaller : kSaved) + 8);
+    // A function with a loop and no call keeps eight locals more at -O2, in B16-B23: nothing it calls can clobber them,
+    // and nothing saves them for its caller, which owns none of them. An FFT's fifteen - the pointers, the counts, the
+    // twiddles and the butterfly's sums - were half in the frame, reloaded every turn, and len/2 made again each turn.
+    static const char *const kMore[] = { "B16", "B17", "B18", "B19", "B20", "B21", "B22", "B23" };
+    const bool more = optimize_ >= 2 && !leaf_ && !hasCall_ && !fn.hasLandingPads() && !fn.isVariadic();
+    if (more) kRegs.insert(kRegs.end(), kMore, kMore + 8);
     std::map<std::string, bool> free;
-    for (std::size_t k = 0; k < 8; k++) {
+    for (std::size_t k = 0; k < kRegs.size(); k++) {
         const char *r = kRegs[k];
         const bool even = (r[2] - '0') % 2 == 0;
-        free[r] = leaf_ || (even ? !usesSavedArgRegs_ : !usesSavedPairRegs_);
+        free[r] = leaf_ || (k >= 8) || (even ? !usesSavedArgRegs_ : !usesSavedPairRegs_);
     }
     // The pushes that cross a call, by how many are held at once: each level a slot weighted as a local
     // would be, wide where any pair is pushed at it, competing with the locals for the registers.
@@ -1083,7 +1157,7 @@ void Tms6747::planRegisters(const Function &fn) {
     for (std::size_t k = 0; k < order.size(); k++) {
         const bool globalSlot = order[k].second <= -1000, pushSlot = !globalSlot && order[k].second < 0;
         const Slot &s = globalSlot ? narrow : pushSlot ? demand[static_cast<std::size_t>(-1 - order[k].second)] : slots_[order[k].second];
-        for (std::size_t q = 0; q < 8; q++) {
+        for (std::size_t q = 0; q < kRegs.size(); q++) {
             const char *r = kRegs[q];
             if (!free[r]) continue;
             const std::string hi = pairHigh(r);
@@ -1166,7 +1240,7 @@ void Tms6747::visit(const Assign &n) {
     // Any other scalar in the frame is stored where it sits, A15-relative.
     int disp;
     if (bf == nullptr && !n.type()->isStructOrUnion() && frameSlot(n.target(), disp) && frameFits(disp, accessSize(n.type()))) {
-        store(n.type(), frameOperand(disp, accessSize(n.type())));
+        store(n.type(), frameOperand(disp, accessSize(n.type()), privateSlot(n.target())));
         return;
     }
     // A double or a 64-bit value is saved whole: the address may call a helper, and TI's clobber A5.
@@ -1623,10 +1697,10 @@ void Tms6747::visit(const Postfix &n) {
     // An integer local in its slot: the old value kept in A6 (A7) while A4 is stepped and stored.
     int disp;
     if (!t->isFloating() && frameSlot(n.target(), disp) && frameFits(disp, accessSize(t))) {
-        loadFrom(t, frameOperand(disp, accessSize(t)));
+        loadFrom(t, frameOperand(disp, accessSize(t), privateSlot(n.target())));
         moveValue(t, "A6");
         stepValue();
-        store(t, frameOperand(disp, accessSize(t)));
+        store(t, frameOperand(disp, accessSize(t), privateSlot(n.target())));
     } else {
         plainAccess_ = target != nullptr && regCandidate(*target);
         genAddr(n.target());        // A4 = address
@@ -2037,7 +2111,7 @@ void Tms6747::visit(const MemberAccess &n) {
     }
     int disp;
     if (!n.type()->isArray() && !n.type()->isStructOrUnion() && frameSlot(n, disp) && frameFits(disp, accessSize(n.type()))) {
-        loadFrom(n.type(), frameOperand(disp, accessSize(n.type())));
+        loadFrom(n.type(), frameOperand(disp, accessSize(n.type()), privateSlot(n)));
         return;
     }
     genAddr(n);
@@ -2523,8 +2597,11 @@ void Tms6747::emitFunction(const Function &fn) {
     // Scheduled with the body at -O1 and -O2, so a result in flight at its end lands under the return's delay slots.
     bool volatileLost = false;
     const bool withPrologue = optimize_ > 0 && !backendSkipped("pro");
-    const std::string scheduled = withPrologue ? c6xSchedule(early + pro.str() + params + body + epi.str(), optimize_, &volatileLost)
-                                               : c6xSchedule(early + params + body + epi.str(), optimize_, &volatileLost);
+    // What the return leaves live: nothing of A5:A4 for a void function, A4 for a scalar of a word, both otherwise.
+    const Type *rt = fn.returns();
+    const int result = rt == nullptr ? 2 : rt->isVoid() ? 0 : (!rt->isStructOrUnion() && !rt->isArray() && !isWide(rt) && !inPair(rt) && !inPairWide(rt) && rt->size(target_) <= 4) ? 1 : 2;
+    const std::string scheduled = withPrologue ? c6xSchedule(early + pro.str() + params + body + epi.str(), optimize_, &volatileLost, result)
+                                               : c6xSchedule(early + params + body + epi.str(), optimize_, &volatileLost, result);
     if (volatileLost && !volatileAsO0_) {
         // Fewer marked accesses left the scheduler than entered it: the function is written again, as at -O0.
         opt::noteDecline("volatile-access-lost", fn.symbol());

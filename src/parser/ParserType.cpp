@@ -2377,13 +2377,16 @@ const Type *Parser::specifiers(StorageClass *storage, Qualifiers *quals) {
     // A constructor template replayed from its class, `template <class Y> explicit P(Y *)`: the keyword was
     // read there, and instantiateMemberTemplate gives the specialization it.
     if (memberTemplateInst_ && !inlineOwner_.empty() && peek().is("explicit")) at_++;
-    // [temp.inst]/1: a typedef at namespace or block scope names a specialization without needing it complete -
-    // `struct Value; typedef std::pair<std::string, Value> Member;` (1.82: "'second' has an incomplete type").
+    // [temp.inst]/1: a typedef names a specialization without needing it complete - at namespace or block scope,
+    // `struct Value; typedef std::pair<std::string, Value> Member;` (1.82: "'second' has an incomplete type"), and in
+    // a class body, `struct Node { typedef std::pair<int, Node> Entry; ... };`, where Node itself is the class still
+    // incomplete (1.84; the user trial of Setup 1.10.5). Not while a template is instantiated, whose members are
+    // made as that instantiation says.
     struct TypedefSpecifiers {
         Parser *p; bool was, defer;
         ~TypedefSpecifiers() { p->typedefSpecifiers_ = was; p->typedefDefer_ = defer; }
     } typedefSpecifiers{ this, typedefSpecifiers_, typedefDefer_ };
-    if (peek().is("typedef") && classStack_.empty() && classesInstantiating_ == 0)
+    if (peek().is("typedef") && classesInstantiating_ == 0)
         typedefSpecifiers_ = typedefDefer_ = true;
     const Type *t = unqualifiedSpecifiers(storage, quals);
     // **A cv-qualifier after a type's name is the same cv-qualifier** ([dcl.type]/1: the decl-specifiers come

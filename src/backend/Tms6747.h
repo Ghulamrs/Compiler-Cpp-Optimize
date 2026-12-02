@@ -74,6 +74,10 @@ public:
     void visit(const VaStart &) override;
     void visit(const VaArg &) override;
     void visit(const MemberAccess &) override;
+    void visit(const Conditional &) override;
+    // An expression a ?: may evaluate whether its arm is taken or not: no call, no store, no volatile, no division, a
+    // value of four bytes at most - constants, variables, casts, comparisons and the cheap arithmetic, ?: of those.
+    bool cheapValue(const Expr &e, int depth) const;
     void visit(const Switch &) override;
     void visit(const While &) override;
     void visit(const For &) override;
@@ -238,10 +242,12 @@ private:
     bool immediateBinary(const Binary &n);
     void openArea(int area, bool stackArgs = false);
     void closeArea();                 // B15 += delta (negative allocates)
-    void localAddr(int off, const char *dst, int size = 4, int align = 4); // dst = A15 - off
+    void localAddr(int off, const char *dst, int size = 4, int align = 4, bool object = false); // dst = A15 - off
     bool frameSlot(const Expr &e, int &disp);   // a local or a member of one: its displacement from A15
     static bool frameFits(int disp, int size);        // whether frameOperand can name it
-    std::string frameOperand(int disp, int size);     // *-A15(k), *+A15(k), or the scaled form through A0
+    std::string frameOperand(int disp, int size, bool priv = false);     // *-A15(k), *+A15(k), or the scaled form through A0
+    // A local scalar no pointer can reach: its address never formed, so every access is a frame operand - marked so.
+    bool privateSlot(const Expr &e);
     int accessSize(const Type *t) const;              // the bytes one load or store of t moves
     void push();                              // push A4
     void pop(const char *reg);                // reg = top; SP += 8

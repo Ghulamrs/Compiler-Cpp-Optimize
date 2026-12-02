@@ -42,10 +42,6 @@ one cpp11 is measured against; CWG 1591 (deduction from a braced list to an arra
   original. The Microsoft runtime hands over the object itself.
 - **On the C6747 a `thread_local` object has static storage** (IMPLEMENTATION-DEFINED.md), so its address is
   taken as a template argument there, which [temp.arg.nontype]/1 does not allow (r1n10 of the suite).
-- **`vm6747` keeps subnormal values where the C674x and `sim6747` flush them to zero**: a program run on the
-  emulator sees gradual underflow that `numeric_limits` says the C6747 does not have (`denorm_absent` since 1.83,
-  as CCS 7.4's `<limits>` says). Run a program that depends on it on `sim6747`. Found by the user trial of Setup
-  1.10.5; the trial's three faults of the library itself are mended in 1.83.
 
 ## Language
 
@@ -79,17 +75,11 @@ one cpp11 is measured against; CWG 1591 (deduction from a braced list to an arra
 shape was reduced from one of them and checked against clang - the trial's report is
 `docs/reviews/GRIDE user trials - cpp11 1.80 - three Opus 5.5 users.html`). The 29 shapes of valid C++11 it found
 refused, and its crash (`std::swap` of an unnamed union), are accepted since 1.82 - the suite's p182 holds them.
-What is left of them:
-
-- **A `?:` whose arms are class values does not fold in a constant expression** ([expr.const]/2):
-  `constexpr P pw(int n) { return n == 0 ? P(1) : P(pw(n - 1).r * 2); }` compiles and runs, but
-  `static_assert(pw(5).r == 32, "")` is refused as not a constant. A class value made any other way folds,
-  through a recursive constexpr function too.
-- **A using-directive naming a nested namespace** (`using namespace a::c;` written in `a::b`) still hides the names
-  of the namespaces around the call that [namespace.udir]/2 would join with it; a directive naming a namespace of
-  the global namespace joins its names with the global ones, wherever it is written.
-- **A typedef of a specialization over a class still incomplete waits for a use** at namespace and block scope
-  only ([temp.inst]/1); a member typedef inside a class body makes the specialization at once.
+The three 1.82 left are accepted since 1.84 - the suite's p184 holds them: a `?:` whose arms are class values folds
+in a constant expression ([expr.const]/2; `static_assert(pw(5).r == 32, "")`), a using-directive naming a nested
+namespace finds its names at the nearest namespace enclosing both and joins them with that namespace's own
+([namespace.udir]/2), and a member typedef of a specialization over a class still incomplete waits for a use
+([temp.inst]/1), as one at namespace and block scope did.
 ## Permitted, and not what cl and clang do
 
 - **Where a copy [class.copy]/31 lets an implementation leave out is still made, and where cpp11 leaves out one

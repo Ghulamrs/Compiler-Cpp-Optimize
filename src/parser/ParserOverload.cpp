@@ -1701,6 +1701,27 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
             if (withGlobal.size() > before) set = &withGlobal;
         }
     }
+    // The same in a namespace: a directive whose names are found at a namespace E (directiveLevel) joins its
+    // functions with E's own there - `g(1.5)` in a::b, after `using namespace a::c;`, sees c::g(double) beside
+    // a::g(int) whichever of the two the lookup reached (1.84: a's hid c's, and the wrong one was called).
+    std::vector<std::size_t> atLevel;
+    if (unqualified && !later && set != nullptr && withGlobal.empty()) {
+        atLevel = *set;
+        const std::size_t before = atLevel.size();
+        for (const std::string &u : usingNamespaces_) {
+            const std::string level = directiveLevel(u);
+            if (level.empty()) continue;
+            const std::string theirs = followUsingDeclaration(u + "::" + written);
+            const std::string own = followUsingDeclaration(level + written);
+            if (name != theirs && name != own) continue;
+            const std::string both[2] = { theirs, own };
+            for (const std::string &k : both)
+                if (const std::vector<std::size_t> *g = overloadsOf(k))
+                    for (std::size_t i : *g)
+                        if (std::find(atLevel.begin(), atLevel.end(), i) == atLevel.end()) atLevel.push_back(i);
+        }
+        if (atLevel.size() > before) set = &atLevel;
+    }
 
     // **[basic.lookup.argdep]/2: the associated namespaces join ordinary lookup's set** - every argument's
     // class, its bases and its template arguments' classes - so `who(w)` for a `B::W<A::X>` finds A's `who`.
@@ -1869,18 +1890,27 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
         if (!viable.empty() || !skippedExplicit) break;
     }
 
+    // The function as the program wrote it: an argument-dependent lookup's set is keyed "$adl:item", and one made
+    // for a single call "$adl:item#245" (ownKey) - a message says 'item', never the key (the user trial of Setup
+    // 1.10.5 met "no function called '$adl:item#245'").
+    std::string spoken = name;
+    if (spoken.compare(0, 5, "$adl:") == 0) {
+        spoken.erase(0, 5);
+        const std::size_t hash = spoken.find('#');
+        if (hash != std::string::npos) spoken.erase(hash);
+    }
     if (viable.empty() && droppedForVolatile)
-        src_.fail(pos, "'" + name + "' is not a volatile member function, and this object is "
+        src_.fail(pos, "'" + spoken + "' is not a volatile member function, and this object is "
                        "volatile - [over.match.funcs]/4 binds a volatile object's 'this' to a "
                        "volatile member function alone");
     if (viable.empty() && droppedForConst)
-        src_.fail(pos, "'" + name + "' is not a const member function, and this "
+        src_.fail(pos, "'" + spoken + "' is not a const member function, and this "
                        "object is const - calling it could change what the "
                        "const promised not to");
-    if (viable.empty() && droppedForRef) src_.fail(pos, refQualifierRefusal(name, objectLvalue));
+    if (viable.empty() && droppedForRef) src_.fail(pos, refQualifierRefusal(spoken, objectLvalue));
 
     if (viable.empty()) {
-        std::string why = "no function called '" + name + "' takes these " +
+        std::string why = "no function called '" + spoken + "' takes these " +
                           std::to_string(args.size()) + " argument(s)";
         for (std::size_t k = 0; k < set->size(); k++)
             why += "\n    candidate: " + describeSignature(functions_[(*set)[k]]);

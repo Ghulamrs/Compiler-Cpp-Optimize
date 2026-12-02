@@ -1216,6 +1216,11 @@ bool Parser::foldObject(const Expr &e, ConstObject *out, std::size_t pos) const 
     } else if (const Cast *c = dynamic_cast<const Cast *>(&e)) {
         ok = c->value().type() != nullptr && c->value().type()->unqualified() == t->unqualified() &&
              foldObject(c->value(), out, pos);
+    } else if (const Expr *arm = classConditionalArm(e, pos)) {
+        // `b ? P(3) : P(4)`, which conditional() builds into a slot of its own - `*((b ? ($cond = P(3), 0) :
+        // ($cond = P(4), 0)), &$cond)` - is the value of the arm the condition chooses (1.84: the user trial of
+        // Setup 1.10.5, `static_assert(pw(5).r == 32, "")` over `n == 0 ? P(1) : P(pw(n - 1).r * 2)`).
+        ok = foldObject(*arm, out, pos);
     } else if (objectAddress(e, &obj, &at, pos)) {
         *out = subObject(*obj, at, t->size(target_));
         ok = true;
@@ -1235,6 +1240,30 @@ bool Parser::foldObject(const Expr &e, ConstObject *out, std::size_t pos) const 
     }
     if (scratch) constexprFrames_.pop_back();
     return ok;
+}
+
+// The arm a class `?:` built into its slot chooses, as a value: nullptr where `e` is not that shape, where the
+// condition does not fold, or where the arm copies with a constructor - a copy that is not trivial has to run
+// itself, which this cannot do, and the bytes of a trivial one are the value as it is.
+const Expr *Parser::classConditionalArm(const Expr &e, std::size_t pos) const {
+    const Unary *u = dynamic_cast<const Unary *>(&e);
+    const Comma *both = u != nullptr && u->op() == '*' ? dynamic_cast<const Comma *>(&u->operand()) : nullptr;
+    const Conditional *c = both != nullptr ? dynamic_cast<const Conditional *>(&both->left()) : nullptr;
+    const Unary *at = both != nullptr ? dynamic_cast<const Unary *>(&both->right()) : nullptr;
+    const Var *slot = at != nullptr && at->op() == '&' ? dynamic_cast<const Var *>(&at->operand()) : nullptr;
+    if (c == nullptr || slot == nullptr || !slot->isLocal() || slot->name() != "$cond") return nullptr;
+    long long chosen = 0;
+    if (!fold(c->cond(), &chosen, pos)) return nullptr;
+    // the arm: (built, mark), with the marks of its own temporaries around it
+    const Expr *arm = chosen ? &c->thenArm() : &c->elseArm();
+    while (const Comma *k = dynamic_cast<const Comma *>(arm)) {
+        if (const Assign *a = dynamic_cast<const Assign *>(&k->left())) {
+            const Var *to = dynamic_cast<const Var *>(&a->target());
+            return to != nullptr && to->isLocal() && to->name() == "$cond" ? &a->value() : nullptr;
+        }
+        arm = &k->left();
+    }
+    return nullptr;
 }
 
 // The two shapes classTemporary gives `P()`: the `$vinit` temporary, or `*(zeroing, &$vinit)`.

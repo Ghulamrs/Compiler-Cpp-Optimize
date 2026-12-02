@@ -154,6 +154,27 @@ void Preprocessor::fail(const Tok &at, const std::string &message) const {
     compileFailed();  // thrown, not exited: this runs in a worker, and the pool gives the verdict (P1)
 }
 
+void Preprocessor::warn(const Tok &at, const std::string &message) const {
+    const std::string &file = at.file >= 0 && static_cast<std::size_t>(at.file) < files_.size()
+                            ? files_[static_cast<std::size_t>(at.file)] : path_;
+    std::string head = file + ":" + std::to_string(at.line) + ": ";
+    std::string text;
+    if (at.src >= 0) {
+        const File &f = *sources_[static_cast<std::size_t>(at.src)];
+        const std::size_t from = f.rawLineAt[static_cast<std::size_t>(at.phys)];
+        std::size_t to = f.raw.find('\n', from);
+        if (to == std::string::npos) to = f.raw.size();
+        const std::size_t column = std::min(static_cast<std::size_t>(at.col), to - from);
+        text = head + f.raw.substr(from, to - from) + "\n";
+        text.append(head.size() + column, ' ');
+        text += "^ warning: " + message + "\n";
+    } else {
+        text = head + "warning: " + message + "\n";
+    }
+    std::lock_guard<std::mutex> hold(diagnosticLock());
+    std::fwrite(text.data(), 1, text.size(), stderr);
+}
+
 int Preprocessor::HideSets::intern(const std::vector<int> &v) {
     auto it = ids.find(v);
     if (it != ids.end()) return it->second;
@@ -878,6 +899,19 @@ void Preprocessor::pragma(const std::string &spec, const Tok &at) {
         std::string args = p.substr(4);
         while (!args.empty() && std::isspace(static_cast<unsigned char>(args[0]))) args.erase(0, 1);
         pragmaPack(args, at);
+    }
+    // TI's placement and alignment pragmas change where data and code go, which a C6747 board relies on: ignored
+    // here as every pragma this does not read is, but said (1.85; the electrical engineer's trial of 1.83 had a
+    // buffer for EDMA silently 24 bytes off a 64-byte line). MUST_ITERATE and the like are hints, dropped quietly.
+    else {
+        std::size_t e = 0;
+        while (e < p.size() && (std::isalnum(static_cast<unsigned char>(p[e])) || p[e] == '_')) e++;
+        const std::string word = p.substr(0, e);
+        if (word == "DATA_ALIGN")
+            warn(at, "'#pragma DATA_ALIGN' is TI's, and this compiler ignores it - write alignas(N) on the object");
+        else if (word == "DATA_SECTION" || word == "CODE_SECTION")
+            warn(at, "'#pragma " + word + "' is TI's, and this compiler ignores it - GRIDE's link puts every section "
+                     "in one memory; a board's placement needs TI's linker command file and TI's link");
     }
 }
 

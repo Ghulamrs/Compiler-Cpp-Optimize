@@ -197,6 +197,7 @@ private:
     static std::string spell(const std::vector<Tok> &toks, std::size_t from = 0);
 
     [[noreturn]] void fail(const Tok &at, const std::string &message) const;
+    void warn(const Tok &at, const std::string &message) const;     // the same place, and the compile goes on
 
     static std::string directoryOf(const std::string &path);
 

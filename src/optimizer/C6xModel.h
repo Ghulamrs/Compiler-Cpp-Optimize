@@ -55,6 +55,11 @@ struct Node {
     bool vol = false;                   // a volatile access: kept in its order among the others (volatileAccess)
     int tpath = -1;                     // a load's or store's data path: the data register's side
     std::string memBase; long memOff = 0; int memSize = 0; bool memFrame = false;
+    bool priv = false;                  // a frame slot no pointer reaches (kPrivateMark)
+    bool frameBased = false;            // the address names A15, read or not
+    int ptrBase = -1; long ptrOff = 0;  // `*R`, `*+R(k)`, `*-R(k)`: R's bit, and k (signed); -1 for any other form
+    int rootReg = -1, rootVer = 0; long rootOff = 0;   // the address as a register's value in the block, plus bytes
+    long objOff = 0, objSize = 0;       // the local object the address lies in (kObjectMark), its bytes at A15 - objOff; size 0 none
     bool branch = false, call = false;
     std::vector<std::pair<int, int> > preds;   // (earlier node, the least distance in cycles)
     int issue = -1, height = 0;
@@ -90,6 +95,18 @@ bool isLoad(const std::string &m);
 // what none may do is drop it, merge it with another, or run it more or fewer times than the program does.
 extern const char *const kVolatileMark;
 bool volatileAccess(const Line &l);
+// **A local scalar no pointer can reach carries a mark in its frame operand too** - `LDW *-A15(56)!p, A4` - where the
+// backend knows its address is never formed (Tms6747::privateSlot): a store through a pointer cannot change it.
+extern const char *const kPrivateMark;
+bool privateAccess(const Line &l);
+// **A local object's address carries the object's bytes on its A15** - `SUBAW A15!o232_64, 58, A4`, the 64 bytes at
+// A15 - 232 (Tms6747::localAddr). What is reached from it lies in them, so the pipeliner's address forms take it as an
+// object of its own, apart from another whose bytes are apart. Only the address is marked, never an access.
+extern const char *const kObjectMark;
+bool objectMarked(const std::string &op, long &off, long &size);   // A15 with the mark, and its bytes
+std::string withoutMarks(std::string op);                         // every mark off
+// Whether register X holds a constant every way to line `at` agrees on, and which (C6xSched.cpp).
+bool constantAt(const std::vector<Line> &v, std::size_t at, const std::string &X, long &k);
 char sideOf(const std::string &r);
 int sideIndex(const std::string &r);
 std::uint64_t bitOf(const std::string &r);

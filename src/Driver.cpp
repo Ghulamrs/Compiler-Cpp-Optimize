@@ -289,6 +289,8 @@ void Driver::usage(char *file) {
         "         and .LINE directives it reads with -masm=masm - and cl6x's\n"
         "         .dwpsn and .dwtag on tms6747; refused for -masm=ml64, and on\n"
         "         tms6747 with -O\n"
+        "       -xc++ takes a .c file as C++ (TI's --cpp_default is read as it);\n"
+        "         without it a .c is refused by name, for c90 to compile\n"
         "       -nologo leaves out the line this compiler prints before it\n"
         "         starts, which a build script may not want\n"
         "       -version says which release this is, and which seal file\n"
@@ -1247,6 +1249,8 @@ bool Driver::parseArguments(int argc, char **argv) {
             asmCompress_ = argv[i];
         } else if (std::strcmp(argv[i], "-nologo") == 0) {
             quiet_ = true;
+        } else if (std::strcmp(argv[i], "-xc++") == 0 || std::strcmp(argv[i], "--cpp_default") == 0) {
+            cAsCpp_ = true;
         } else if (std::strcmp(argv[i], "-O0") == 0 || std::strcmp(argv[i], "-O1") == 0 ||
                    std::strcmp(argv[i], "-O2") == 0) {
             optimize_ = argv[i][2] - '0';
@@ -1350,12 +1354,15 @@ bool Driver::parseArguments(int argc, char **argv) {
     // A .c is turned away by name - the mirror of cc1 refusing a .cpp. cxx1
     // compiles C++, and C read as C++ miscompiles where they disagree rather
     // than stopping; say so and point at cc1. (.cpp/.cc/.cxx are cxx1's own.)
-    for (std::size_t k = 0; k < inputs.size(); k++) {
+    // -xc++ is the caller saying the file is C++ whatever its name says - TI's
+    // --cpp_default, which a project brought from CCS may stand on - and then
+    // it is compiled as any .cpp is (1.90).
+    for (std::size_t k = 0; !cAsCpp_ && k < inputs.size(); k++) {
         const std::size_t dot = inputs[k].find_last_of('.');
         if (dot != std::string::npos && inputs[k].substr(dot) == ".c") {
             std::fprintf(stderr,
                 "%s: %s looks like C (.c), and %s compiles C++, not C - "
-                "compile it with c90\n",
+                "compile it with c90, or say -xc++ where the file is C++\n",
                 argv[0], inputs[k].c_str(), program::kName);
             return false;
         }

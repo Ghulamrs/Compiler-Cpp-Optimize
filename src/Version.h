@@ -635,9 +635,115 @@
 // 559 - the C674x flushing subnormals as sim6747 does. And fpclassify and isnormal of a float judge it as a
 // float, not widened to a double, where every subnormal float was normal. The suite's p183: tt01, ho01, dn01; neg
 // tn01.
-#define CXX1_VERSION      "1.83"
-#define CXX1_SEAL_DATE    "25-11-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.83.dat"
+//
+// 1.84 (2026-11-30): the wrong code the electrical engineer's trial of 1.83 found on the C6747, and what the user
+// trial of Setup 1.10.5 had left. At -O2 the C6000 pipeliner held a store and a later load of the same bytes in
+// order only across one turn: `y[i] = y[i - 2] * 0.5f` read y[i] before the turn two back had written it once three
+// turns overlapped, and a feedback comb in place over interleaved I/Q samples was wrong in 59 of 62 - the edge is
+// now at the nearest turn the two may meet (the trial's sweep: 16 of 100 shapes wrong, now none). A `?:` of class
+// values folds in a constant expression ([expr.const]/2; `static_assert(pw(5).r == 32, "")`). A using-directive's
+// names are found at the nearest namespace enclosing both it and the namespace it names, and join that
+// namespace's own there ([namespace.udir]/2: `using namespace a::c;` in a::b had a's g hide c's, and g(1.5)
+// called g(int)). A member typedef of a specialization over a class still incomplete waits for a use, as one at
+// namespace and block scope does ([temp.inst]/1: `struct Node { typedef std::pair<int, Node> Entry; };`). And two
+// messages: `(void)x` is no read of x, and a call no candidate takes names the function as written, never an
+// argument-dependent lookup set's key ("$adl:item#245"). The suite's p184: pr01, cq01, ud01, td01; neg cn01.
+//
+// 1.85 (2026-11-30): four of the electrical engineer's small recommendations, with c90 1.4, sim6747 1.7 and RTS6x
+// 1.8 beside it. TI's placement and alignment pragmas, DATA_ALIGN, DATA_SECTION and CODE_SECTION, are ignored as
+// every other pragma is but warned of (a buffer for EDMA was silently 24 bytes off a 64-byte line); c90 refuses
+// `#pragma pack` for the C6747 as cpp11 does. TI's cl6x macros _TMS320C6X, _TMS320C6740, __TI_EABI__ and
+// __little_endian__ are defined on tms6747, and an error that lands on one of TI's keywords or intrinsics
+// (`interrupt`, `cregister`, `restrict`, `near`, `far`, `_sadd`, `_mpy2`, ...) says it is TI's and what to write
+// instead - the words are ordinary names to ISO C and C++, and stay so. sim6747 --run -p profiles a linked program
+// by function, and an option --run does not know is named, not opened as the file. c90 takes a structure or union
+// in va_arg on Windows x64 and the C6747; RTS6x's division flushes a subnormal operand and result to zero as the
+// C674x's own arithmetic does (DBL_MIN / 2 was printed as 1.1e-308 and compared equal to zero); and building Setup
+// stops when the Help's table of versions names another Setup. The suite's p185: tm01, dv01.
+//
+// 1.86 (2026-11-30): the electrical engineer's recommendation 3, with RTS6x 1.9 and grt 1.2 beside it - a
+// single-precision library for the C6747. RTS6x has C99's float functions, all 57 (sqrtf to fmaf), declared in the
+// shared math.h, and <cmath>'s float overloads call them where they computed in double and rounded; grt compiles the
+// same sources for Windows, where the suite's programs take the Microsoft runtime's own. Twelve are worked in double
+// by kernels written for a float's 24 bits over the double library's tables (src\math\FloatMath.h): sinf, cosf and
+// tanf by a reduction by pi/2 in two parts and short series, expf and exp2f by exp's table of 2^(j/128), logf, log2f
+// and log10f by log's, atanf and atan2f by atan(j/16), powf from the two, and sqrtf by Newton's method with an exact
+// test of the midpoint, so correctly rounded; seven are done on the bits (fabsf, copysignf, truncf, floorf, ceilf,
+// roundf, nextafterf), fmaf corrects a double sum that lies halfway, and the rest are the double function rounded
+// once. Over a million arguments each every one is within 0.501 ulp of the double function, and within an ulp on the
+// C6747 (RTS6x's floatmath test, c6747.ps1). Cycles per call on the C6747 against the double route: sinf and cosf
+// 2.1 times fewer, tanf 7.5, atanf 7.1, exp2f 5.7, log10f 4.5, logf 2.4, floorf 2.2, powf 2.1, expf, sqrtf and
+// atan2f 1.4.
+//
+// 1.87 (2026-12-01): the electrical engineer's recommendation 4 - the C6000's code for DSP loops - with c90 1.5 beside
+// it, whose C6000 code goes through the same passes. At -O2 alone (-O1 is 1.86's, the level to fall back on):
+// inductionPointers takes a load into its own address register and an index counted down (a FIR's x[c - k]), and puts
+// each pointer on the side whose .D the loop uses less; steppedBases makes a base address the loop forms from its
+// counter each turn (a biquad stage's q + s*28) a pointer stepped once a turn; renameTemporaries gives a value the
+// allocator wrote into a register written again later in the run a register of its own, before the loop passes and
+// before the scheduling; unrollShortLoops writes out a counted loop of 1 to 8 turns known from constants (64
+// instructions at most); a local scalar whose address is never formed is marked in its frame operand (!p), its loads
+// kept out of a loop that does not store it and not ordered against stores through pointers; two accesses through one
+// value are told apart by their offsets; a function with a loop and no call keeps eight more locals (B16-B23). The
+// pipeliner balances a body over the two sides - a copy folded into the instruction that made its value, a load moved
+// to the other side's data path, the count's step on the freer side - so that a Q15 FIR's kernel is LDH || LDH ||
+// MPY32 || ADD || ADD, one cycle a tap. Two faults met on the way and mended: the pipeliner left a carried register dead
+// at the exit in a copy, which the remainder loop reads (a pointer stepped by ADD); and a private slot's store inside a
+// volatile expression (!p!v) was taken for a pointer store. The trial's kernel_bench (cycles, 1.86 -> 1.87, TI cl6x):
+// float FIR 83,100 -> 77,400 (70,810); Q15 FIR 87,600 -> 51,600 (20,887); biquad 66,000 -> 33,000 (16,025); FFT
+// 186,900 -> 94,800 (61,163); 4x4 matrix x1000 1,872,300 -> 758,400. The trial's 37 programs print and exit as with
+// 1.86, 1.135 times as fast (geometric mean, RTS6x built by 1.87). The suite's p187: sp01, pv01.
+//
+// 1.88 (2026-12-02): the next round on recommendation 4, with c90 1.6 beside it (the same passes). At -O2: a ?: whose
+// arms are plain values - constants, variables, casts, compares, the cheap arithmetic, no call, store, volatile,
+// division or *p - is a select, the condition and both arms evaluated and `[A1] MV A6, A4` choosing (Tms6747::visit of
+// Conditional); a local no pointer reaches, stored and read back in one straight run, is read from the register it was
+// stored from (forwardPrivateSlots); the cleanup rounds and foldAddressing run before the pipeliner too; the pipeliner's
+// address forms take a pointer stepped by its own ADD or ADDK; a round of 3, 5 or 6 turns where the power of two above
+// is more, the rounds counted by MPY32U by the reciprocal (a Q15 FIR of 64 taps leaves one turn to the remainder loop
+// where it left seven); a loop of a few turns known from constants is pipelined only where that pays for its prologue
+// and epilogue; a local object's address carries its bytes (`SUBAW A15!o232_64, 58, A4`), so that the pipeliner's
+// address forms and the block scheduler (accessObjects) tell accesses to two local arrays apart. Three faults the select
+// met and mended, each a pass that ended a value's web at a predicated write, which keeps the old value where its
+// predicate fails: numberValues renamed the else constant past it (p165's fl01, p156's st04 and st07, five more), and
+// hoistInvariants and hoistConstantPairs moved it out of a loop (l7a's numeric_operations: inner_product with
+// `a == b ? 1 : 0` summed the second range). CPP11_C6XTRACE=2 prints the early passes' text too. kernel_bench (cycles,
+// 1.87 -> 1.88, TI cl6x): Q15 FIR 51,600 -> 33,900 (20,887); FFT 94,800 -> 86,400 (61,163); CRC-32 41,100 -> 33,300
+// (32,920); biquad 33,000 -> 35,100 (16,025: its stage loop pipelined at II 9 pays past about eight stages, and the
+// benchmark's four take the sequential path); float FIR 77,400 -> 77,100; 4x4 matrix x1000 758,400 as it was - what it
+// lacks is registers, not the order of its accesses. The trial's 37 programs print and exit as with 1.86, 1.149 times as
+// fast. The suite's p187: se01, se02, ob01.
+//
+// 1.89 (2026-12-02): the biquad and the FFT of recommendation 4, with c90 1.7 beside it (the same passes). At -O2, in the
+// pipeliner (C6xPipe.cpp): a pointer the body steps once by a constant and reads only as the base of `*P`, `*+P(k)`,
+// `*-P(k)` keeps its name - each access's offset moved back by the steps it has seen at its cycle, the epilogue stepping
+// it on for the turns in flight and the exit taking those steps off (holdPointers) - where the renaming kept three
+// copies of a biquad stage's pointer, rounds of four turns, and four stages ran as written; a step folded into an access
+// (`*P++`) is unfolded for it. Addresses the text cannot compare - two pointers a function was given - are told apart by
+// a test before the kernel: the accesses whose forms differ by a constant make a cluster, and for each pair of clusters
+// one of which is stored through, the guard compares the ranges the two sweep over the whole loop (a stride that is a
+// register multiplied out, a count over a million or a stride over 1023 failing it) and runs the loop as written where
+// they meet (emitApart) - an FFT's butterflies overlap at II 18 where a turn took 51 cycles. For that the address forms
+// take a pointer's value where the loop is entered as a term (`entry:R`), a value the block before the head cannot spell
+// as one (`pre:R#n`), and a stride that is a register as the turns gone times it (`t*R`); a constant set several labels
+// up is asked of the whole text (constantAt). In the scheduler's passes (C6xSched.cpp): steppedBases takes a register the
+// body writes again by giving the pointer a register of its own, shares one pointer among registers that hold one
+// address, and takes a stride that is a register shifted (`cw[k * step]`); a product of two constants is the constant;
+// what a function returns alone is live at its return (a void function's A4 and A5 were, and an ADD into A5 could not
+// become an offset). One fault found and mended, in 1.87 and 1.88 unseen: the names the pipeliner's renaming left unused
+// went back to its pool, and the loop's bound - read by the compare alone, no line of the body - went with them, to
+// become a copy where a loop needed many (p187's pb01; 1.88 compiles it rightly, the loop not overlapped there).
+// kernel_bench (cycles, 1.88 -> 1.89, TI cl6x): biquad 35,100 -> 23,400 (16,025); FFT 86,400 -> 66,600 (61,163); 4x4
+// matrix x1000 758,400 -> 730,200. The suite's p187: hp01, sb01, ap01, pb01.
+//
+// 1.90 (2026-12-02): -xc++ (the user's "Treat .c as .cpp, if c++ project selected"). A .c file is still turned away by
+// name - C read as C++ goes wrong where the two disagree, in silence - unless the caller says the file is C++: -xc++,
+// or TI's spelling of the same, --cpp_default, which a project brought from CCS may stand on. The file is then
+// compiled as any .cpp is: nothing of the language changes with the name. The driver only; no pass and no back end
+// is touched, and the code of every program is 1.89's.
+#define CXX1_VERSION      "1.90"
+#define CXX1_SEAL_DATE    "02-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.90.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

@@ -2864,6 +2864,11 @@ private:
     std::vector<std::string> namespaceStack_;
     // Namespaces named by a `using namespace` still open here, innermost last.
     std::vector<std::string> usingNamespaces_;
+    // The namespace each of them was written in ("a::b::", "" for the global one), where it was first written:
+    // [namespace.udir]/2 finds its names in the nearest namespace enclosing both that and the one it names.
+    std::map<std::string, std::string> directiveScope_;
+    void noteDirective(const std::string &nominated) { directiveScope_.insert(std::make_pair(nominated, namespacePrefix())); }
+    std::string directiveLevel(const std::string &nominated) const;
     // **A using-declaration is an alias, not a table.**
     std::map<std::string, std::string> usingDeclarations_;
     // A function a block's using-declaration names, by its bare name: [basic.lookup.unqual] finds it before
@@ -3235,6 +3240,7 @@ private:
     const Expr *singleReturnValue(const Stmt &body) const;
     bool foldArgument(const Expr &a, ConstexprSlot *slot, std::size_t pos) const;
     bool foldObject(const Expr &e, ConstObject *out, std::size_t pos) const;
+    const Expr *classConditionalArm(const Expr &e, std::size_t pos) const;   // the arm a class ?: chooses, as a value
     // **An aggregate temporary `T{...}` whose list is constant**, folded where it was made and kept by the
     // expression and its temporary's name: `constexpr T3 make() { return T3{ { 1, 4, 9 } }; }` (1.82: a class value
     // made by a list did not fold).

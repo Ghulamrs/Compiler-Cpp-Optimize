@@ -126,6 +126,72 @@ static std::string readableNames(const std::string &message) {
     return out;
 }
 
+
+// **An error that lands on one of TI's C6000 extensions says whose it is** (the electrical engineer's trial of
+// cpp11 1.83: `interrupt void isr(void)` was "expected a type", `restrict` "expected ','", `_sadd` a function with
+// no prototype). Only where an error is already reported: these are ordinary names to ISO C and C++, and a program
+// may use them so. The word under the error's position, and what to write instead.
+static std::string tiExtensionNote(const std::string &text, std::size_t pos) {
+    auto ident = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    auto wordAt = [&](std::size_t p) -> std::string {
+        if (p >= text.size() || !ident(text[p])) return std::string();
+        std::size_t from = p, to = p;
+        while (from > 0 && ident(text[from - 1])) from--;
+        while (to < text.size() && ident(text[to])) to++;
+        return text.substr(from, to - from);
+    };
+    auto keyword = [](const std::string &w) -> std::string {
+        if (w == "interrupt" || w == "__interrupt")
+            return "'" + w + "' is a keyword of TI's C6000 compiler (an interrupt service routine), which GRIDE's "
+                   "compilers do not have - write the routine in assembly, or build it with TI's cl6x";
+        if (w == "cregister")
+            return "'cregister' is a keyword of TI's C6000 compiler (a control register: TSCL, IER, CSR), which GRIDE's "
+                   "compilers do not have - read and write control registers in assembly";
+        if (w == "restrict" || w == "__restrict")
+            return "'" + w + "' is C99's and TI's, not C90's or C++11's - leave it out: it only promises the compiler "
+                   "that two pointers do not alias";
+        if (w == "near" || w == "far" || w == "__near" || w == "__far")
+            return "'" + w + "' is a keyword of TI's C6000 compiler (the data's memory model), which GRIDE's compilers "
+                   "do not have - leave it out";
+        return std::string();
+    };
+    auto intrinsic = [](const std::string &w) -> std::string {
+        static const char *const kIntrinsics[] = {
+            "_abs", "_abs2", "_add2", "_add4", "_amem2", "_amem4", "_amem8", "_amemd8", "_avg2", "_bitc4", "_bitr",
+            "_clr", "_cmpeq2", "_cmpgt2", "_deal", "_dotp2", "_dotpn2", "_dotpsu4", "_dotpu4", "_ext", "_extu", "_ftoi",
+            "_hi", "_itod", "_itof", "_labs", "_lmbd", "_lnorm", "_lo", "_lsadd", "_lssub", "_max2", "_mem2", "_mem4",
+            "_mem8", "_memd8", "_min2", "_mpy", "_mpy2", "_mpyh", "_mpyhl", "_mpylh", "_mpysp2dp", "_mpyu", "_mvd",
+            "_nassert", "_norm", "_pack2", "_packh2", "_packlh2", "_rotl", "_sadd", "_sadd2", "_sat", "_set", "_shfl",
+            "_smpy", "_smpyh", "_spack2", "_sshl", "_ssub", "_ssub2", "_sub2", "_sub4", "_subc", "_swap4", nullptr };
+        for (const char *const *i = kIntrinsics; *i != nullptr; i++)
+            if (w == *i)
+                return "'" + w + "' is an intrinsic of TI's C6000 compiler (one instruction), and GRIDE's compilers "
+                       "have none of them - write what it does in C";
+        return std::string();
+    };
+    // the word under the error: `interrupt void isr(void)`, `_sadd(a, b)`
+    const std::string here = wordAt(pos);
+    std::string note = keyword(here);
+    if (note.empty()) note = intrinsic(here);
+    if (!note.empty()) return note;
+    // the word before it: `int * restrict p` is read as far as `p`, restrict having been taken for the name
+    std::size_t b = pos < text.size() ? pos : text.size();
+    while (b > 0 && (text[b - 1] == ' ' || text[b - 1] == '\t' || text[b - 1] == '*' || text[b - 1] == '&')) b--;
+    if (b > 0 && b < pos) {
+        note = keyword(wordAt(b - 1));
+        if (!note.empty()) return note;
+    }
+    // a keyword further along the line: `extern cregister volatile unsigned int TSCL;` is refused at its start
+    for (std::size_t p = pos; p < text.size() && text[p] != '\n'; ) {
+        if (!ident(text[p])) { p++; continue; }
+        const std::string w = wordAt(p);
+        note = keyword(w);
+        if (!note.empty()) return note;
+        p += w.size();
+    }
+    return std::string();
+}
+
 void Source::fail(std::size_t pos, const std::string &message) const {
     // Inside a trial nothing is printed and nothing exits.
     if (trials_ > 0) {
@@ -146,6 +212,8 @@ void Source::fail(std::size_t pos, const std::string &message) const {
     if (!said_.insert(std::to_string(pos) + message).second) compileFailed();
     errorsReported_++;
     std::string text = described(pos, "error", message);
+    const std::string ti = tiExtensionNote(text_, pos);
+    if (!ti.empty()) text += described(pos, "note", ti);
     // The chain, innermost first; a deep one keeps both ends, which are the ones read.
     const std::size_t depth = chain_.size();
     for (std::size_t i = 0; i < depth; i++) {

@@ -239,6 +239,15 @@ std::string Parser::qualifyForLookup(const std::string &name,
         for (std::size_t k = 0; k <= i; k++) prefix += namespaceStack_[k] + "::";
         const std::string key = followUsingDeclaration(prefix + name);
         if ((this->*exists)(key)) return key;
+        // [namespace.udir]/2: a directive's names are found as though declared in the nearest namespace enclosing
+        // both it and the namespace it names - `using namespace a::c;` written in a::b, at a - and a name found
+        // there hides the names further out (1.84: they were looked for only after every enclosing namespace, so
+        // a's own name hid c's, and an outer namespace's name hid the names of a directive nearer the call).
+        for (std::size_t u = usingNamespaces_.size(); u-- > 0; ) {
+            if (directiveLevel(usingNamespaces_[u]) != prefix) continue;
+            const std::string via = followUsingDeclaration(usingNamespaces_[u] + "::" + name);
+            if ((this->*exists)(via)) return via;
+        }
     }
     for (std::size_t i = usingNamespaces_.size(); i-- > 0; ) {
         const std::string key =
@@ -253,6 +262,22 @@ std::string Parser::qualifyForLookup(const std::string &name,
     return name;
 }
 
+// The level a directive's names are found at: the nearest namespace enclosing both the namespace the directive was
+// written in and the one it names, as "a::", or "" for the global namespace.
+std::string Parser::directiveLevel(const std::string &nominated) const {
+    const std::map<std::string, std::string>::const_iterator s = directiveScope_.find(nominated);
+    const std::string scope = s != directiveScope_.end() ? s->second : namespacePrefix();
+    const std::string named = nominated + "::";
+    std::string level;
+    for (std::size_t at = 0; ; ) {
+        const std::size_t a = scope.find("::", at), b = named.find("::", at);
+        if (a == std::string::npos || a != b || scope.compare(at, a - at, named, at, b - at) != 0) break;
+        level = scope.substr(0, a + 2);
+        at = a + 2;
+    }
+    return level;
+}
+
 std::string Parser::enclosingNamespaceKey(const std::string &name,
                                           bool (Parser::*exists)(const std::string &) const) const {
     if (name.find("::") != std::string::npos) return std::string();
@@ -261,6 +286,12 @@ std::string Parser::enclosingNamespaceKey(const std::string &name,
         for (std::size_t k = 0; k <= i; k++) prefix += namespaceStack_[k] + "::";
         const std::string key = followUsingDeclaration(prefix + name);
         if ((this->*exists)(key)) return key;
+        // a directive's names at the level they are found at, as qualifyForLookup has them ([namespace.udir]/2)
+        for (std::size_t u = usingNamespaces_.size(); u-- > 0; ) {
+            if (directiveLevel(usingNamespaces_[u]) != prefix) continue;
+            const std::string via = followUsingDeclaration(usingNamespaces_[u] + "::" + name);
+            if ((this->*exists)(via)) return via;
+        }
     }
     return std::string();
 }

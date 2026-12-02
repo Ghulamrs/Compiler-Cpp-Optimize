@@ -1862,6 +1862,13 @@ void Parser::noteUnsetLocal(const Local &l, std::size_t pos) {
     const Token &before = tokens_[at_ - 1], &after = peekAt(1);
     const bool bound = at_ >= 3 && before.is("=") && (tokens_[at_ - 3].is("&") || tokens_[at_ - 3].is("&&"));
     if (after.is("=") || before.is("&") || before.is(">>") || bound) { l.unset = false; return; }
+    // `(void)x` and `static_cast<void>(x)` read nothing: a discarded value of a non-volatile glvalue has no
+    // lvalue-to-rvalue conversion ([expr]/10), so a later mention decides (the user trial of Setup 1.10.5 was warned
+    // "'st' is read here" for `(void)st;`, the usual way of saying a name is not otherwise used).
+    const bool voided = (at_ >= 3 && before.is(")") && tokens_[at_ - 2].is("void") && tokens_[at_ - 3].is("(")) ||
+                        (at_ >= 5 && before.is("(") && tokens_[at_ - 2].is(">") && tokens_[at_ - 3].is("void") &&
+                         tokens_[at_ - 4].is("<") && tokens_[at_ - 5].is("static_cast"));
+    if (voided && (after.is(";") || after.is(")") || after.is(","))) return;
     const bool held = at_ >= 2 && before.is("(") && (tokens_[at_ - 2].is("if") || tokens_[at_ - 2].is("while") || tokens_[at_ - 2].is("switch"));
     if (!held && (before.is("(") || before.is(",")) && (after.is(")") || after.is(","))) {
         unsetArguments_[l.name] = pos;
@@ -2766,6 +2773,7 @@ StmtPtr Parser::statementBody() {
         if (resolved.empty())
             src_.fail(peek().pos, "'" + opened + "' is not a namespace");
         usingNamespaces_.push_back(resolved);
+        noteDirective(resolved);
         return declarativeStatement();
     }
     // [namespace.alias] in a block: the alias's reach is the rest of the block, [basic.scope.block].
