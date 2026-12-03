@@ -304,12 +304,20 @@ public:
     }
 
     // An inheriting constructor, [class.inhctor] as P0136 has it: `_ZN1DCI11BEi`, CI1 or CI2 then the base.
+    // Of a constructor template, the arguments and the pattern as a constructor template has them:
+    // `_ZN3DCTCI12CTIdEET_`, measured with clang (1.90 spelled the substituted `CI12CTEd`).
     void inheritingConstructor(const std::string &cls, const Type *clsType, const Type *base,
-                               const Type *fn, bool complete) {
+                               const Type *fn, bool complete, const std::vector<TemplateArg> *args) {
         out = "_ZN";
         prefix(clsType, cls);
         out += complete ? "CI1" : "CI2";
         type(base);
+        if (args != nullptr) {
+            subs_.push_back(Sub{ nullptr, "<template-prefix>" });
+            out += 'I';
+            for (std::size_t i = 0; i < args->size(); i++) templateArgument((*args)[i]);
+            out += 'E';
+        }
         out += 'E';
         const std::vector<const Type *> &params = fn->params();
         if (params.empty() && !fn->isVariadicFn()) { out += "v"; return; }
@@ -446,13 +454,8 @@ public:
 
     // `Li3E` - the value, with its own type in front and `n` for a negative one.
     void templateArgument(const TemplateArg &a) {
-        // **clang 17's <template-param-decl>**: a function template's non-type parameter whose type is another
-        // parameter's is declared in front of its value, `TnT_Li3E` for `template <class T, T v>` at <int, 3>,
-        // and that T_ is a substitution candidate after it - measured `_Z1gIlTnT_Ll4EEi2ICIS0_XT0_EE`.
-        if (a.declaredAs != nullptr && !a.isType && !a.isPack) {
-            out += "Tn";
-            type(a.declaredAs);
-        }
+        // No <template-param-decl> (`TnT_`): upstream clang 17+ writes one only at its newest ABI level, and Apple
+        // clang 21 and g++ 11 - the compilers these objects link with - write `_Z1gIlLl4EEv2ICIT_XT0_EE` (1.90 had Tn).
         // `J i c E` - a pack argument is its members between J and E, and an
         // empty one is `JE`. Measured: _Z7nothingIJicEEiv, _Z5totalIiJEEiT_DpT0_.
         // A pack of values is each `L<type><value>E`: `JLi1ELi2EE`, `JLin1EE`, `JL1E0ELS0_1EE` for an enum.
@@ -2297,9 +2300,10 @@ bool itaniumConstructorName(const std::string &cls, const Type *clsType,
 
 bool itaniumInheritingConstructorName(const std::string &cls, const Type *clsType,
                                       const Type *base, const Type *fn, bool complete,
-                                      std::string *out, std::string *problem) {
+                                      std::string *out, std::string *problem,
+                                      const std::vector<TemplateArg> *args) {
     Itanium m;
-    m.inheritingConstructor(cls, clsType, base, fn, complete);
+    m.inheritingConstructor(cls, clsType, base, fn, complete, args);
     if (!m.ok) { *problem = m.problem; return false; }
     *out = m.out;
     itaniumWrapLocal(clsType, out);

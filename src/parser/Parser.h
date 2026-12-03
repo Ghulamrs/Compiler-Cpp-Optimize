@@ -669,6 +669,10 @@ private:
     void refuseFailedBody(const Signature &chosen) const;
     // A constructor template specialization's C2 by its C1: a pattern's C2 cannot be recomputed from the substituted parameters.
     std::map<std::string, std::string> constructorC2_;
+    // A constructor template's specialization, by symbol - its own and any inherited one's - as Itanium spells it:
+    // the pattern and the arguments, which an inheriting constructor's CI1 and CI2 are spelled from too.
+    struct CtorTemplateOf { const Type *pattern; std::vector<TemplateArg> args; };
+    std::map<std::string, CtorTemplateOf> ctorTemplateOf_;
     // Constructors, by symbol, whose list initialises a virtual base: a delegating constructor's C1 cannot stand
     // in for theirs on Itanium.
     std::set<std::string> virtualBaseInitialisers_;

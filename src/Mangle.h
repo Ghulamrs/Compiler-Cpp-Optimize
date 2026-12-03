@@ -145,7 +145,8 @@ bool itaniumConstructorName(const std::string &cls, const Type *clsType,
 // `using B::B;`: D's constructor inherited from B, spelled CI1 or CI2 and then B's type.
 bool itaniumInheritingConstructorName(const std::string &cls, const Type *clsType,
                                       const Type *base, const Type *fn, bool complete,
-                                      std::string *out, std::string *problem);
+                                      std::string *out, std::string *problem,
+                                      const std::vector<TemplateArg> *args = nullptr);
 
 bool microsoftConstructorName(const std::string &cls, const Type *clsType,
                               const Type *fn, char access,

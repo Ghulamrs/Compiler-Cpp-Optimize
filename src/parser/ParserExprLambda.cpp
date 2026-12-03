@@ -79,6 +79,7 @@ const Type *Parser::deduceLambdaReturn(std::size_t paramsFrom,
         inParams_ = true;
         declare(capNames[c], capTypes[c], bodyFrom);
         inParams_ = false;
+        locals_.back().isParameter = false;             // a capture is a member: the body may shadow it
     }
     enterScope();
 

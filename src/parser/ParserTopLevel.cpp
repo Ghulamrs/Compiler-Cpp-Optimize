@@ -367,9 +367,12 @@ void Parser::topLevel(Program &program) {
     if (quals.alignAs != 0 && (peek().is("(") || d.paramsAt != 0 || d.type->isFunction()))
         src_.fail(d.pos, "'alignas' cannot be applied to a function - [dcl.align]/1");
     // [basic.start.main]/2-3: the global `main` returns int and is neither static, inline nor constexpr.
-    if (d.name == "main" && d.qualifier.empty() && namespaceStack_.empty() && classStack_.empty() &&
-        cLinkage_ == 0 && (peek().is("(") || d.paramsAt != 0)) {
-        if (d.type->unqualified()->kind() != Kind::Int || d.type->isConst() || d.type->isVolatile())
+    const bool isMain = d.name == "main" && d.qualifier.empty() && namespaceStack_.empty() &&
+                        classStack_.empty() && cLinkage_ == 0 && (peek().is("(") || d.paramsAt != 0);
+    // `auto main() -> int`: the return type is the trailing one, checked once it is read (1.90 refused it).
+    const bool mainTrailing = isMain && mentionsDeduced(d.type) && trailingArrowAhead();
+    if (isMain) {
+        if (!mainTrailing && (d.type->unqualified()->kind() != Kind::Int || d.type->isConst() || d.type->isVolatile()))
             src_.fail(d.pos, "'main' must return 'int' - [basic.start.main]/2");
         if (sc == StorageStatic || inlineFunction || constexprFunction)
             src_.fail(d.pos, std::string("'main' is not allowed to be declared ") +
@@ -927,7 +930,7 @@ void Parser::topLevel(Program &program) {
                             int poff = declare(packNames[k], packTypes[k],
                                                peek().pos);
                             inParams_ = false;
-                            params.push_back(types_.withoutConst(packTypes[k]));
+                            params.push_back(types_.withoutVolatile(types_.withoutConst(packTypes[k])));
                             const Type *pt = packTypes[k];   // a reference member arrives as its address
                             paramSlots.push_back(Param{ pt->isReference() ? types_.pointerTo(pt->referent()) : pt, poff });
                         }
@@ -989,7 +992,7 @@ void Parser::topLevel(Program &program) {
                         aliveParams++;
                     }
                 }
-                params.push_back(types_.withoutConst(pd.type));
+                params.push_back(types_.withoutVolatile(types_.withoutConst(pd.type)));
                 written.push_back(parameterAsWritten(declared, params.back()));
                 paramNames.push_back(pd.name);
                 paramSlots.push_back(Param{ held->isReference()
@@ -1080,6 +1083,11 @@ void Parser::topLevel(Program &program) {
         src_.fail(d.pos, "'" + d.name + "' is defined with an exception specification its declaration does "
                          "not have - [except.spec]/3, every declaration of a function has the same specification");
     if (trailing) d.type = readTrailingReturn(0);
+    if (mainTrailing) {
+        const Type *r = d.type->isFunction() ? d.type->returns() : d.type;
+        if (r == nullptr || r->unqualified()->kind() != Kind::Int || r->isConst() || r->isVolatile())
+            src_.fail(d.pos, "'main' must return 'int' - [basic.start.main]/2");
+    }
 
     // A member template only declared, made for the arguments it is asked for: its signature below, no body.
     const bool onlyDeclared = memberOf != nullptr && memberTemplateInst_ && d.name == memberTemplateOf_;
@@ -1153,6 +1161,7 @@ void Parser::topLevel(Program &program) {
                     src_.fail(d.pos, "'" + key + "' cannot be given a name the "
                                      "linker can hold: " + why);
                 if (!c2.empty()) constructorC2_[sym] = c2;
+                if (ctor && !target_.microsoftNames()) ctorTemplateOf_[sym] = CtorTemplateOf{ patternFn, memberTemplateArgs_ };
                 // **Under two keys, as a free specialization is.**
                 functionIndex_[d.qualifier + "::" + d.name]
                     .push_back(functions_.size());

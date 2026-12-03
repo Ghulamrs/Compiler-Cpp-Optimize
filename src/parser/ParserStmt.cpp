@@ -81,7 +81,9 @@ bool Parser::atParenInitialiser() {
     // [dcl.ambig.res]/1: a declaration where it can be one - and `K g(K(42));` cannot: a type's name, a `(`
     // and a literal is no parameter, whose declarator would be a name. It is the object g, built from a
     // temporary (1.78: read as a function's declaration at namespace scope, "expected ')'").
-    if (parameters && (peek().kind == TokenKind::Ident || peek().kind == TokenKind::Keyword) && peekAt(1).is("(") &&
+    // `decltype(nullptr)` is a type whatever its operand (1.90: `f(decltype(nullptr) a)` read as an object).
+    if (parameters && !peek().is("decltype") &&
+        (peek().kind == TokenKind::Ident || peek().kind == TokenKind::Keyword) && peekAt(1).is("(") &&
         (peekAt(2).kind == TokenKind::Num || peekAt(2).kind == TokenKind::Str || peekAt(2).is("true") ||
          peekAt(2).is("false") || peekAt(2).is("nullptr")))
         parameters = false;

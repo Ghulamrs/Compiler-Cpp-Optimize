@@ -1,1 +1,1 @@
-x86_64-windows  OPEN FAULT (cpp11 1.90): cxx1 emits a type descriptor for std::nullptr_t (??_R0$$T@8) that clang does not.
+x86_64-windows  cxx1 gives each `catch (T *)` a second handler row naming std::nullptr_t's descriptor (??_R0$$T@8), so a thrown nullptr reaches a pointer handler as [except.handle]/3 says; cl's runtime matches by type alone and does not, and clang writes neither. A deliberate difference, not a wrong name: the extra COMDAT descriptor links with cl's objects.

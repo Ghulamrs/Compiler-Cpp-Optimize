@@ -2120,7 +2120,8 @@ void Parser::bindStaticReference(const Declared &d, const std::string &symbol,
     // before main, a class built at `into`, destroyed at exit in order.
     const Type *held = d.type->referent()->unqualified();
     const std::string tmp = target_.microsoftNames()
-        ? "?$RT" + std::to_string(staticTemps_ + 1) + "@" + symbol
+        // `?r@@3AEBHEB`'s temporary is `?$RT1@r@@3AEBHEB`, its own '?' dropped - measured with clang-cl.
+        ? "?$RT" + std::to_string(staticTemps_ + 1) + "@" + (symbol.compare(0, 1, "?") == 0 ? symbol.substr(1) : symbol)
         : symbol.compare(0, 2, "_Z") == 0 ? "_ZGR" + symbol.substr(2) + "_"
                                            : "_ZGR" + std::to_string(symbol.size()) + symbol + "_";
     if ((!isGlvalue(*init) || init->declCategory() == Expr::Category::Prvalue) && init->type() != nullptr &&

@@ -741,9 +741,14 @@
 // or TI's spelling of the same, --cpp_default, which a project brought from CCS may stand on. The file is then
 // compiled as any .cpp is: nothing of the language changes with the name. The driver only; no pass and no back end
 // is touched, and the code of every program is 1.89's.
-#define CXX1_VERSION      "1.90"
-#define CXX1_SEAL_DATE    "02-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.90.dat"
+// 1.91 (2026-12-03): the eleven faults 1.90's test cases recorded. Four programs 1.28 compiled and 1.90 refused: a
+// capture taken for a parameter, so a lambda body could not shadow it; `decltype(nullptr)` read as an initialiser's
+// first token; `auto main() -> int`, its return type checked before the arrow. Six wrong names: a parameter's
+// top-level volatile kept (`_Z1fVPi`), C++20's Tn, an inherited constructor template spelled substituted, a static
+// reference's temporary with an extra '?' on Windows. throw-pointer-base-adjust's nullptr_t row is deliberate.
+#define CXX1_VERSION      "1.91"
+#define CXX1_SEAL_DATE    "03-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.91.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

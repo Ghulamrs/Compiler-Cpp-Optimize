@@ -1,2 +1,0 @@
-x86_64-linux  OPEN FAULT (cpp11 1.90): a non-type template argument of a parameter's own type is written with the C++20 type marker Tn (_Z1gIiTnT_Li4EEv2ICIS0_XT0_EE) where clang under -std=c++11 writes none (_Z1gIiLi4EEv2ICIT_XT0_EE).
-arm64-darwin  OPEN FAULT (cpp11 1.90): the same C++20 Tn marker as on x86_64-linux (__Z1gIiTnT_Li4EEv...).

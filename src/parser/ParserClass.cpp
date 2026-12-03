@@ -3649,8 +3649,13 @@ std::string Parser::baseConstructorSymbol(const Signature &ctor, const Type *bas
     // An inherited constructor's base-subobject form is its CI2.
     const std::map<std::string, const Type *>::const_iterator inh = inheritedFrom_.find(ctor.symbol);
     if (inh != inheritedFrom_.end())
-        return itaniumInheritingConstructorName(base->tag(), base, inh->second, fnType, false, &sub, &why)
+    {
+        const std::map<std::string, CtorTemplateOf>::const_iterator tpl = ctorTemplateOf_.find(ctor.symbol);
+        return itaniumInheritingConstructorName(base->tag(), base, inh->second,
+                                                tpl != ctorTemplateOf_.end() ? tpl->second.pattern : fnType, false,
+                                                &sub, &why, tpl != ctorTemplateOf_.end() ? &tpl->second.args : nullptr)
                ? sub : ctor.symbol;
+    }
     if (itaniumConstructorName(base->tag(), base, fnType, false, &sub, &why))
         return sub;
     return ctor.symbol;
@@ -4576,9 +4581,14 @@ void Parser::declareInheritingCtors(const std::string &tag, const Type *type, st
             const Type *origin = chained != inheritedFrom_.end() ? chained->second : base;
             const char code = b.access == Access::Public ? 'Q' : b.access == Access::Protected ? 'I' : 'A';
             std::string out, why;
+            const std::map<std::string, CtorTemplateOf>::const_iterator tpl = ctorTemplateOf_.find(b.symbol);
+            const bool fromTemplate = tpl != ctorTemplateOf_.end();
+            const CtorTemplateOf tplOf = fromTemplate ? tpl->second : CtorTemplateOf{ nullptr, {} };
             const bool ok = target_.microsoftNames()
                     ? microsoftConstructorName(tag, type, fn, code, &out, &why)
-                    : itaniumInheritingConstructorName(tag, type, origin, fn, true, &out, &why);
+                    : itaniumInheritingConstructorName(tag, type, origin, fromTemplate ? tplOf.pattern : fn, true,
+                                                       &out, &why, fromTemplate ? &tplOf.args : nullptr);
+            if (ok && fromTemplate) ctorTemplateOf_[out] = tplOf;
             if (!ok)
                 src_.fail(pos, "'" + tag + "''s constructor inherited from '" + base->tag() +
                                "' cannot be given a name the linker can hold: " + why);
@@ -4776,8 +4786,10 @@ void Parser::synthesizeDefaultCtor(std::size_t which) {
         const Type *fnType = types_.functionType(types_.get(Kind::Void), forwarded, false);
         std::string c2, why;
         auto origin = inheritedFrom_.find(symbol);
+        const std::map<std::string, CtorTemplateOf>::const_iterator tpl = ctorTemplateOf_.find(symbol);
         if (itaniumInheritingConstructorName(cls, type, origin != inheritedFrom_.end() ? origin->second : inhBase,
-                                             fnType, false, &c2, &why)) {
+                                             tpl != ctorTemplateOf_.end() ? tpl->second.pattern : fnType, false, &c2,
+                                             &why, tpl != ctorTemplateOf_.end() ? &tpl->second.args : nullptr)) {
             // A virtual base of the class splits it as it splits any constructor: this body is CI2.
             if (type->hasVirtualBase()) {
                 current_->functions.back().setSymbol(c2);
@@ -6605,9 +6617,9 @@ const Type *Parser::parameterAsWritten(const Type *declared,
     if (!adjusted->isPointer()) return adjusted;
     // An array of const elements is a const *array*, so isConst() answers for
     // `const int a[]` as well - and both want the same const pointer.
-    if (declared->isArray() || declared->isConst())
-        return types_.withConst(adjusted);
-    return adjusted;
+    const Type *r = declared->isArray() || declared->isConst() ? types_.withConst(adjusted) : adjusted;
+    // And `int *volatile p` is R, as cl writes it: the volatile [dcl.fct]/5 deletes from the type.
+    return declared->isVolatile() && !declared->isArray() ? types_.withVolatile(r) : r;
 }
 
 // **A function type is interned on its parameters, so two functions with one
@@ -6765,7 +6777,7 @@ void Parser::parameterTypes(std::vector<const Type *> &params, bool &variadic) {
         if (pd.type->isArray()) pd.type = types_.pointerTo(pd.type->pointee());
         if (pd.type->isVoid())
             src_.fail(pd.pos, "'void' is only a parameter list on its own");
-        params.push_back(types_.withoutConst(pd.type));
+        params.push_back(types_.withoutVolatile(types_.withoutConst(pd.type)));
         written.push_back(parameterAsWritten(declared, params.back()));
         if (!pd.name.empty()) names.push_back(pd.name);
 
