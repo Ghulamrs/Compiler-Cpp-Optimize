@@ -4585,7 +4585,9 @@ void Parser::declareInheritingCtors(const std::string &tag, const Type *type, st
             const bool fromTemplate = tpl != ctorTemplateOf_.end();
             const CtorTemplateOf tplOf = fromTemplate ? tpl->second : CtorTemplateOf{ nullptr, {} };
             const bool ok = target_.microsoftNames()
-                    ? microsoftConstructorName(tag, type, fn, code, &out, &why)
+                    // cl names one of a template as D's own constructor template: `??$?0N@DCT@@QEAA@N@Z`.
+                    ? (fromTemplate ? microsoftConstructorTemplateName(tag, type, fn, tplOf.args, code, &out, &why)
+                                    : microsoftConstructorName(tag, type, fn, code, &out, &why))
                     : itaniumInheritingConstructorName(tag, type, origin, fromTemplate ? tplOf.pattern : fn, true,
                                                        &out, &why, fromTemplate ? &tplOf.args : nullptr);
             if (ok && fromTemplate) ctorTemplateOf_[out] = tplOf;

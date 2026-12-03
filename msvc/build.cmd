@@ -26,7 +26,7 @@ REM definition, and the file that reports it is not the file that is wrong.
 REM cc1.vcxproj spells this $(ProjectDir.Replace('\','/')) for the same reason.
 set "ROOTFWD=%ROOT:\=/%"
 
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%~dp0..\tools\windows\vcvars.cmd" >nul
 if errorlevel 1 ( echo build.cmd: no vcvars64 & exit /b 1 )
 
 if not exist "%ROOT%\obj-msvc" mkdir "%ROOT%\obj-msvc"
@@ -50,8 +50,8 @@ cl /nologo /std:c++14 /permissive- /EHsc /W4 /WX /O2 ^
    /DCXX1_INCLUDE_DIR="\"%ROOTFWD%/../../include/c\"" ^
    /DCXX1_WIN_INCLUDE_DIR="\"%ROOTFWD%/../../include/win\"" ^
    /DCXX1_CXX_INCLUDE_DIR="\"%ROOTFWD%/include\"" ^
-   /Fo"%ROOT%\obj-msvc\\" /Fe"%ROOT%\cxx1-msvc.exe" ^
+   /Fo"%ROOT%\obj-msvc\\" /Fe"%ROOT%\cxx3-msvc.exe" ^
    "%ROOT%\src\*.cpp" "%ROOT%\src\parser\*.cpp" "%ROOT%\src\backend\*.cpp" "%ROOT%\src\optimizer\*.cpp"
 if errorlevel 1 ( echo build.cmd: FAILED & exit /b 1 )
-echo build.cmd: cxx1-msvc.exe built
+echo build.cmd: cxx3-msvc.exe built
 endlocal

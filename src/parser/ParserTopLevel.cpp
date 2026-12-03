@@ -1162,7 +1162,7 @@ void Parser::topLevel(Program &program) {
                     src_.fail(d.pos, "'" + key + "' cannot be given a name the "
                                      "linker can hold: " + why);
                 if (!c2.empty()) constructorC2_[sym] = c2;
-                if (ctor && !target_.microsoftNames()) ctorTemplateOf_[sym] = CtorTemplateOf{ patternFn, memberTemplateArgs_ };
+                if (ctor) ctorTemplateOf_[sym] = CtorTemplateOf{ patternFn, memberTemplateArgs_ };
                 // **Under two keys, as a free specialization is.**
                 functionIndex_[d.qualifier + "::" + d.name]
                     .push_back(functions_.size());

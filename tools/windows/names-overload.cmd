@@ -43,12 +43,16 @@ set UROOT=/%UROOT:\=/%
 set UCXX1=%CXX1::=%
 set UCXX1=/%UCXX1:\=/%
 
-set LLVM=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin
+rem  Visual Studio's clang, in whichever edition is installed.
+call "%~dp0vcvars.cmd" >nul
+set "LLVM=%VCINSTALLDIR%Tools\Llvm\x64\bin"
+set ULLVM=%LLVM::=%
+set ULLVM=/%ULLVM:\=/%
 if not exist "%LLVM%\clang++.exe" (echo names-overload.cmd: no clang++.exe in "%LLVM%" - install Visual Studio's "C++ Clang tools" component & exit /b 2)
 
 set STATUS=0
-"C:\Program Files\Git\bin\bash.exe" -c "export PATH='/c/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/Llvm/x64/bin':$PATH; export CXX1='%UCXX1%' CLANG=clang++; cd '%UROOT%' && tests/names.sh" < NUL
+"C:\Program Files\Git\bin\bash.exe" -c "export PATH='%ULLVM%':$PATH; export CXX1='%UCXX1%' CLANG=clang++; cd '%UROOT%' && tests/names.sh" < NUL
 if errorlevel 1 set STATUS=1
-"C:\Program Files\Git\bin\bash.exe" -c "export PATH='/c/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/Llvm/x64/bin':$PATH; export CXX1='%UCXX1%' CLANG=clang++; cd '%UROOT%' && tests/overload.sh" < NUL
+"C:\Program Files\Git\bin\bash.exe" -c "export PATH='%ULLVM%':$PATH; export CXX1='%UCXX1%' CLANG=clang++; cd '%UROOT%' && tests/overload.sh" < NUL
 if errorlevel 1 set STATUS=1
 endlocal & exit /b %STATUS%

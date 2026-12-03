@@ -14,7 +14,7 @@ set HERE=%~dp0
 set CONFIG=%1
 if "%CONFIG%"=="" set CONFIG=Release
 
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%~dp0..\tools\windows\vcvars.cmd" >nul
 if errorlevel 1 ( echo build-vs.cmd: no vcvars64 & exit /b 1 )
 
 msbuild "%HERE%cxx1.sln" /nologo /v:minimal /p:Configuration=%CONFIG% /p:Platform=x64

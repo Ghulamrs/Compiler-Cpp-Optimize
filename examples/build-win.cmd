@@ -16,7 +16,7 @@ set HERE=%~dp0
 set CXX1=%1
 if "%CXX1%"=="" set CXX1=cxx3.exe
 
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%~dp0..\tools\windows\vcvars.cmd" >nul
 if errorlevel 1 ( echo build-win.cmd: no vcvars64 - ml64 and link come from it & exit /b 1 )
 
 cd /d "%HERE%"

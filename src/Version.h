@@ -750,9 +750,13 @@
 // 1.92 (2026-12-03): 1.91 built with g++ 11 under -Werror, the code unchanged. Three files used std::find with no
 // <algorithm>, which libc++ and MSVC include for them and libstdc++ does not; and `c ? Type::kThisConst : 0u` mixes an
 // enumerator with unsigned, which g++'s -Wextra refuses - written unsigned(...) at the four places.
-#define CXX1_VERSION      "1.92"
+//
+// 1.93 (2026-12-03): cl names a constructor inherited from a constructor template as the class's own constructor
+// template - `??$?0N@DCT@@QEAA@N@Z` - where 1.92 wrote the plain `??0DCT@@QEAA@N@Z` that clang for this ABI also
+// writes; cl is the Microsoft ABI's authority, and names-vs-cl is what said so.
+#define CXX1_VERSION      "1.93"
 #define CXX1_SEAL_DATE    "03-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.92.dat"
+#define CXX1_SEAL_FILE    "cxx1-1.93.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

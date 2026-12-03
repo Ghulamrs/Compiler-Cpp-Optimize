@@ -8,7 +8,7 @@ set CXX1=%HERE%build\Release\cpp11.exe
 set CASE=%HERE%..\tests\cases\class.cpp
 if not exist "%CXX1%" ( echo check-vs.cmd: build it first & exit /b 1 )
 
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%~dp0..\tools\windows\vcvars.cmd" >nul
 "%CXX1%" "%CASE%" -o "%HERE%build\Release\case.exe"
 if errorlevel 1 ( echo check-vs.cmd: cxx1 refused it & exit /b 1 )
 "%HERE%build\Release\case.exe"
