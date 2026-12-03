@@ -171,7 +171,7 @@ private:
     };
     // The cv of a member function's `this` as its function type carries it, Type::kThisConst and kThisVolatile.
     static unsigned thisCvOf(const Signature &f) {
-        return (f.constThis ? Type::kThisConst : 0u) | (f.volatileThis ? Type::kThisVolatile : 0u);
+        return (f.constThis ? unsigned(Type::kThisConst) : 0u) | (f.volatileThis ? unsigned(Type::kThisVolatile) : 0u);
     }
 
     // One vtable slot: the function it currently points at, and enough of the

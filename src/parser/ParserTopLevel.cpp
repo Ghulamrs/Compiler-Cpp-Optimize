@@ -4,6 +4,7 @@
 #include "../Mangle.h"
 #include "../Source.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstring>
 
@@ -1150,12 +1151,12 @@ void Parser::topLevel(Program &program) {
                 else if (target_.microsoftNames())
                     ok = microsoftMemberTemplateName(d.qualifier, memberOf, d.name,
                           fnType, memberTemplateArgs_, code,
-                          (constThis ? Type::kThisConst : 0u) | (volatileThis ? Type::kThisVolatile : 0u),
+                          (constThis ? unsigned(Type::kThisConst) : 0u) | (volatileThis ? unsigned(Type::kThisVolatile) : 0u),
                           refThis, &sym, &why);
                 else
                     ok = itaniumMemberTemplateName(d.qualifier, memberOf, d.name,
                           patternFn, memberTemplateArgs_,
-                          (constThis ? Type::kThisConst : 0u) | (volatileThis ? Type::kThisVolatile : 0u),
+                          (constThis ? unsigned(Type::kThisConst) : 0u) | (volatileThis ? unsigned(Type::kThisVolatile) : 0u),
                           refThis, &sym, &why);
                 if (!ok)
                     src_.fail(d.pos, "'" + key + "' cannot be given a name the "

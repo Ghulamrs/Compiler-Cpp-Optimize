@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 1.91, sealed 03-12-2026
+Release seal, version 1.92, sealed 03-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 227 files, seal 73A8EA2A
+CRC32  size  file - 227 files, seal 7026DB5E
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -140,7 +140,7 @@ EBDEBEEF     79049  src/Preprocessor.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 E4D40EB9     39762  src/Type.h
-3BD608AE     73869  src/Version.h
+0EF9D591     74208  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
@@ -212,8 +212,8 @@ F230FE47      6878  src/optimizer/OptTable.cpp
 4334499F     12391  src/optimizer/Optimizer.cpp
 85291A37      6936  src/optimizer/Optimizer.h
 F266C21E     71555  src/parser/Parser.cpp
-D2DD959C    227900  src/parser/Parser.h
-EBEE50DD    347243  src/parser/ParserClass.cpp
+29EC5086    227920  src/parser/Parser.h
+88617C66    347263  src/parser/ParserClass.cpp
 E191D331     77092  src/parser/ParserConst.cpp
 F2C5F929     24217  src/parser/ParserDependent.cpp
 396014D2    207473  src/parser/ParserExpr.cpp
@@ -225,10 +225,10 @@ ABCFE5D0    105346  src/parser/ParserInit.cpp
 FBDFC881     68121  src/parser/ParserOperator.cpp
 B3EDCBC8    119162  src/parser/ParserOverload.cpp
 75116A61    168703  src/parser/ParserStmt.cpp
-A8FC7C24    373072  src/parser/ParserTemplate.cpp
-8A1DE4BB    158299  src/parser/ParserTopLevel.cpp
+11844917    373094  src/parser/ParserTemplate.cpp
+05D3B088    158360  src/parser/ParserTopLevel.cpp
 F6B993D5     31474  src/parser/ParserTraits.cpp
-778F2893    206664  src/parser/ParserType.cpp
+DC22AA18    206686  src/parser/ParserType.cpp
 F231CBCA     39321  src/parser/ParserVtable.cpp
 ------------------------------------------------------------------
 Sealed on 03-12-2026

@@ -539,10 +539,10 @@ defects below and nothing else; Compiler-Cppi has closed those too, with the
 vtable group, `_ZTv` thunks, VTT and construction vtables, and that work is
 not in 1.3.
 
-## Known shortcomings in 1.91
+## Known shortcomings in 1.92
 
 Everything here is measured and written down elsewhere in full; this is the
-short list a user of **1.91** should have in front of them. `docs/EXCLUSIONS.md`
+short list a user of **1.92** should have in front of them. `docs/EXCLUSIONS.md`
 is the complete one - 136 refusal sites on 2026-10-21 (131 on 2026-10-08),
 each citing the source line that refuses it, and `make test` fails when the two
 disagree. The heading

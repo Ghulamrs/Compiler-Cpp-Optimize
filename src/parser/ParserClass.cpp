@@ -5885,7 +5885,7 @@ void Parser::declareMember(const std::string &cls, const Declared &d,
         src_.fail(d.pos, "'= 0' makes a function pure, and only a virtual one can be - '" +
                          d.name + "' is not declared 'virtual' and overrides nothing");
 
-    const unsigned cvThis = (constThis ? Type::kThisConst : 0u) | (volatileThis ? Type::kThisVolatile : 0u);
+    const unsigned cvThis = (constThis ? unsigned(Type::kThisConst) : 0u) | (volatileThis ? unsigned(Type::kThisVolatile) : 0u);
     const std::string symbol = memberSymbol(cls, d.name, fn, access, cvThis,
                                             refThis, d.pos, isVirtual);
     requireDefaultsAreASuffix(pendingDefaults_, pendingDefaultsAt_);

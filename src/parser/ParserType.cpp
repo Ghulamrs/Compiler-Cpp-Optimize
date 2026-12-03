@@ -7,6 +7,7 @@
 #include "../Operator.h"
 #include "../Source.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstring>
 

@@ -746,9 +746,13 @@
 // first token; `auto main() -> int`, its return type checked before the arrow. Six wrong names: a parameter's
 // top-level volatile kept (`_Z1fVPi`), C++20's Tn, an inherited constructor template spelled substituted, a static
 // reference's temporary with an extra '?' on Windows. throw-pointer-base-adjust's nullptr_t row is deliberate.
-#define CXX1_VERSION      "1.91"
+//
+// 1.92 (2026-12-03): 1.91 built with g++ 11 under -Werror, the code unchanged. Three files used std::find with no
+// <algorithm>, which libc++ and MSVC include for them and libstdc++ does not; and `c ? Type::kThisConst : 0u` mixes an
+// enumerator with unsigned, which g++'s -Wextra refuses - written unsigned(...) at the four places.
+#define CXX1_VERSION      "1.92"
 #define CXX1_SEAL_DATE    "03-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.91.dat"
+#define CXX1_SEAL_FILE    "cxx1-1.92.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"
