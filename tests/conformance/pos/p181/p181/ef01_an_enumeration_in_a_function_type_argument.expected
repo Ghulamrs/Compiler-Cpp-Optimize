@@ -1,0 +1,6 @@
+other void(Color)
+other Color(int)
+other void(*)(Color)
+other void(Small)
+other Color[2]
+2 1 1

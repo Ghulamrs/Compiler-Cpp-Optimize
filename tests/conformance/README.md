@@ -76,6 +76,106 @@ runtime; 1,102 valid programs now, the other 1,101 not run again - the compiler 
 And p173's one at 1.73, whose change is `<tuple>`'s alone (2026-11-19: a map keyed by a pair, indexed with an
 rvalue key, which the cppparse example at cpp's 5f463e2 does and 1.72 refused): 1,103 of 1,103 and 892 of 892,
 none regressed.
+And p174's two at 1.74 (2026-11-19: a member value-initialised after a member whose constructor template is
+first instantiated there, and an explicit destructor call that names its class with template arguments):
+1,105 of 1,105 and 892 of 892, none regressed.
+And p175's seven at 1.75 (2026-11-19: <atomic> lock-free, and what three sweeps beside cl found - each trait of
+<type_traits> asked of forty-eight kinds of type, the relations and transformations, tuples, pairs and function
+objects in use; the cases are those programs): 1,112 of 1,112 and 892 of 892, none regressed.
+And p176's ten at 1.76 (2026-11-19: a second round of sweeps beside cl - the sequence containers, the associative
+and unordered ones, the algorithms, strings and streams, smart pointers with <chrono>, <random> and <regex>,
+threads and futures; a move-only element sorted; a member template that hides a global; the wide streams, made
+where they are named; a handler late in a function of 64 KB): 1,122 of 1,122 and 892 of 892, none regressed.
+And p177's nine at 1.77 (2026-11-20: the gaps 1.76 left and what a probe of `noexcept` beside cl showed - a call
+through a static data member that is a pointer to function; `delete` of a cast and `dynamic_cast` to the own class;
+what the `noexcept` operator counts; the two assignments written `= default`; a cast to the own class, which is a
+copy; argument-dependent lookup past a nearer name and to a function declared after the template; an
+exception-specification that names the parameters, and a member template's; what the library says is noexcept):
+1,131 of 1,131 and 892 of 892, none regressed.
+And p178's three at 1.78 (2026-11-20: the copies [class.copy]/31 lets an implementation leave out - a temporary
+is the object it initialises, with the constructors, copies, moves and destructors counted; the same outside the
+frame: at namespace scope, a static local, an element, a member, a new-expression; and an object built from a
+temporary at namespace scope, which was read as a function's declaration): 1,134 of 1,134 at `-O0` and 892 of 892;
+at `-O2` 1,133 ran and passed, and one - q200's `b34_placeholders_10`, `std::bind` with ten placeholders, whose
+code is 15 % shorter for the copies left out - was not started: on the machine the gate ran on, its security
+software took the program away as it was linked with Microsoft's CRT. The same program passes at `-O2` linked
+with GRIDE's runtime and on the C6747, and at `-O0` and `-O1` with Microsoft's. Its baseline stays "pass".
+And p179's five and three at 1.79 (2026-11-20: three sweeps of the language beside cl - lambdas, classes, templates
+with the rest of C++11 - and three gaps 1.77 had listed: a reference initialised in parentheses; a reference to a
+pointer bound to an array, `std::tuple<int, const char *> t(1, "s")`; `noexcept` on variadic templates and on
+lambdas; member pointers and functions returning them, declared inside their class; a template template
+parameter deduced from a template that lists its parameters; and, ill-formed, three copies of a class whose
+written move assignment deletes its copy constructor): 1,139 of 1,139 at `-O0` and 895 of 895; at `-O2` 1,138 ran and passed and the same one as at 1.78, q200's `b34_placeholders_10`, was again not started - the machine's security software takes the program away as linked with Microsoft's CRT.
+And p180's twelve and six at 1.80 (2026-11-20: four sweeps beside cl and clang - expressions, conversions and
+overload resolution; declarations and initialisation; exceptions and lifetimes; the library - and the three gaps
+1.79 had listed: an operator in parentheses inside a template-argument list; an assignment assigned to again;
+the built-in operators on a class that converts; a function through its pointer and the types that name one;
+an enumeration whose underlying type is fixed; a cast from another class; a reference from a braced list; nested
+lists choosing their constructors; a string position written as 0; a new-array's listed elements; a member's
+`noexcept` read with its class complete; the built-in operator beside a class's own; and, ill-formed, the
+ambiguities of `c + 3` and of a constructor beside a conversion function, and C++11's two attributes on a
+class and an enumeration): 1,151 of 1,151 at `-O0` and 901 of 901; at `-O2` 1,150 ran and passed and the same one as at 1.78 and 1.79, q200's `b34_placeholders_10`, was again not started - the machine's security software takes the program away as linked with Microsoft's CRT.
+And p181's ten at 1.81 (2026-11-24: the wrong code the user trial of Setup 1.10.5 found - a class returned by
+value built in the callee's frame and moved by its bytes, and the named return value built in the caller's object;
+a virtual call's class result; a member of a returned temporary; a temporary in an arm of `?:`; the temporaries of a
+member's default construction left to the next function; deduction from a pointer variable to a base; an
+enumeration inside a function type; and two that left code out, an explicit instantiation and a constexpr function
+in two units, cases of two units whose second is `<case>.part.cpp`): 1,161 of 1,161 at `-O0` and 901 of 901; at `-O2` 1,160 ran and passed and the same one as at 1.78 to 1.80, q200's `b34_placeholders_10`, was again not started - the machine's security software takes the program away as linked with Microsoft's CRT.
+And p182's seven at 1.82 (2026-11-25: the 29 shapes of valid C++11 the user trial of Setup 1.10.5 found refused,
+and its crash - a friend's body in its class, a friend function template defined there, `std::swap` of an unnamed
+union, lambdas over const captures, member templates and packs, member templates found before a namespace's,
+lookup across namespaces, templates named and deduced, constexpr, and a defaulted copy assignment beside a
+written move): 1,168 of 1,168 at `-O0` and 901 of 901; at `-O2` 1,167 ran and passed and the same one as at 1.78 to 1.81, q200's `b34_placeholders_10`, was again not started - the machine's security software takes the program away as linked with Microsoft's CRT.
+And p183's four at 1.83 (2026-11-25: the faults of the library the user trial of Setup 1.10.5 found - std's
+traits named bare, the C6747's `trunc` macro in front of `ios_base::trunc`, the C6747's subnormals - and the
+float classification its case found, one of them ill-formed): 1,171 of 1,171 at `-O0` and 902 of 902; at `-O2` 1,170 ran and passed and the same one as at 1.78 to 1.82, q200's `b34_placeholders_10`, was again not started - the machine's security software takes the program away as linked with Microsoft's CRT.
+And p184's five at 1.84 (2026-11-30: the wrong code the electrical engineer's trial of 1.83 found on the C6747 at
+`-O2` - a store and a load of the same array two to four turns apart, pipelined out of order - and the three
+shapes the user trial of Setup 1.10.5 had left: a `?:` of class values in a constant expression, a using-directive
+naming a nested namespace, a member typedef over a class still incomplete; one of them ill-formed): 1,175 of 1,175
+at `-O0` and 903 of 903; at `-O2` 1,174 passed and q200's `b34_placeholders_10` did not, the one case the machine's
+security software takes away at 1.78 to 1.83 too. On the C6747, 1,119 of 1,175 pass at both levels and 902 of 903
+are refused, nothing regressed; pr01 differs at `-O2` with cpp11 1.83.
+And p185's two at 1.85 (2026-11-30: TI's macros defined where the C6747's own are, and a quotient below the least
+normal value as the target's arithmetic has it - RTS6x 1.8's division flushes on the C6747 as its multiplication
+does): 1,177 of 1,177 at `-O0` and 903 of 903; at `-O2` 1,176 passed and q200's `b34_placeholders_10` did not, as at
+1.78 to 1.84. On the C6747, 1,121 of 1,177 pass at both levels and 902 of 903 are refused, nothing regressed; RTS6x's
+own `tests\c6747.ps1`, 32 of 32.
+And p186's five at 1.85, no change of the compiler (2026-11-30: the loops a C6000 pipeliner overlaps, as the
+electrical engineer's trial of 1.83 asked - "the suite did not catch a fault that eight lines of loop show"): lp00 is
+the trial's own sweep, 100 recurrences at 15 trip counts; lp01 to lp04 run every loop at each length from 0 to 40,
+taken from a volatile - recurrences through one pointer at constant distances 1 to 8 over nine types, in-place
+filters over 1 to 4 interleaved channels checked against the same filter written a sample at a time, reductions,
+strides, a prefix sum and nested loops, and two pointers into one array at offsets from -4 to 4. cl's /O2 and /Od
+print the same, and the sweep's output is the trial's clang output. With cpp11 1.83 lp00, lp01 and lp02 differ at
+`-O2` on the C6747 and pass at `-O0` and `-O1`; with 1.85 the five pass on Windows at `-O0` and `-O2` and on the
+C6747 at all three levels. The C6747's gate takes `-O1` from here on: the whole suite at `-O1` gives every case the
+verdict it has at `-O0` - 1,126 of 1,182 valid programs pass, 902 of 903 ill-formed ones are refused.
+And p187's two at 1.87 (2026-12-01: recommendation 4 of the electrical engineer's trial, the C6000's code for DSP
+loops): two faults the new -O2 passes met that the suite did not catch and the trial's own programs did, each case
+checked to fail with its fault put back. sp01 runs a FIR whose input pointer is stepped by an ADD once a turn through a
+pipelined loop at every tap count from 1 to 33 and length from 0 to 9 - the pipeliner left the carried pointer in a
+copy, and the remainder loop read the elements again from the start; pv01 stores a local that lives in the frame
+inside an expression that reads a volatile and reads it back after a store through a pointer - the reload moved above
+the store. Both pass on Windows at `-O0` and `-O2` and on the C6747 at all three levels: 1,128 of 1,184 valid programs.
+And p187's three at 1.88 (2026-12-02: the next round on recommendation 4). -O2 makes a `?:` of plain values a select,
+the else value in the result register and the then value moved over it under the condition; two passes took that
+predicated move for the end of the else value, and the suite caught both. se01 makes `c ? 1 : 0` twice - value
+numbering renamed the first 0 past the move, and `0 1` printed where the flags held `1 1` (as p165's fl01 and seven
+others did); se02 has `a == b ? 1 : 0` in a loop - hoistInvariants moved the 0 out of it, and inner_product summed
+the second range instead of counting matches (l7a's numeric_operations). Each fails with its fault put back. ob01 takes
+three local arrays through the 4x4 product, whose loop -O2 now tells apart by the arrays they lie in (a local object's
+address carries its bytes), with a value carried through one array and a constant subscript against a computed one.
+The three pass on Windows at `-O0` and `-O2` and on the C6747 at all three levels: 1,131 of 1,187 valid programs.
+And p187's four at 1.89 (2026-12-02: the biquad and the FFT of recommendation 4). hp01 runs a cascade of second-order
+sections through one pointer the pipeliner now keeps under its own name, at every stage count from 0 to 12; sb01 an
+integer butterfly whose table addresses are pointers stepped by a register shifted, its two arrays apart and the same.
+ap01 is the test before the kernel that two pointers' ranges do not meet: four loops, their buffers apart, the same and
+overlapping by every distance from 40 elements behind to 40 ahead - it fails, and sb01 with it, where the guard's
+branch is taken out. pb01 is a fault of 1.87 and 1.88 that no program showed until 1.89 overlapped loops that deeply:
+the loop's bound, read by the compare alone, went back to the pipeliner's pool of names and became a copy; it fails
+with the fault put back. The four pass on Windows at `-O0` and `-O2` and on the C6747 at all three levels: 1,135 of
+1,191 valid programs.
 Beside it, -O0 of the releases before (each counted on the cases the suite held then, so the columns are
 not over one set):
 
@@ -105,24 +205,25 @@ Nothing goes through cmd.exe.
 
 ## On the C6747
 
-    powershell -File run-conformance-c6747.ps1 [-Cpp11 <cpp11.exe>] [-Filter <regex>] [-Levels -O0,-O2] [-Out <dir>] [-Freeze]
+    powershell -File run-conformance-c6747.ps1 [-Cpp11 <cpp11.exe>] [-Filter <regex>] [-Levels -O0,-O1,-O2] [-Out <dir>] [-Freeze]
 
 The same cases with `-arch tms6747`: each valid program is assembled by `asm6x`, linked by `lnk6x` against
 `rts6x.lib` with the flat memory map GRIDE's own builds write, and run on `sim6747`; its output is compared with
-the recorded one, line ends aside. The verdicts are kept in `baseline-c6747.tsv` and a later run exits 1 when a
-case that passed no longer does. **The expected output is Windows'**, so a verdict of `differs` is a difference to
+the recorded one, line ends aside. The verdicts are kept in `baseline-c6747.tsv`, at `-O0`, `-O1` and `-O2` since
+p186 (the electrical engineer's trial of cpp11 1.83 found `-O2` wrong where `-O1` was right, and `-O1` is the level
+its report gave engineers to fall back on), and a later run exits 1 when a case that passed no longer does. **The expected output is Windows'**, so a verdict of `differs` is a difference to
 read, not at once a defect.
 
-Measured at cpp11 1.73 with RTS6x 1.6 (2026-11-19), the same at `-O0` and `-O2`: **1,048 of 1,103 valid programs
-pass** (1,047 of 1,102 at 1.71 and 1.72; 1,044 of 1,101 with RTS6x 1.5; 1,008 of 1,096 at 1.67, the first whole run; 996 of 1,090 at 1.62) and
-891 of 892 ill-formed ones are refused. The 55 that do not pass, and the one accepted:
+Measured at cpp11 1.83 with RTS6x 1.6 (2026-11-25), the same at `-O0` and `-O2`: **1,115 of 1,171 valid programs
+pass** (1,112 of 1,168 at 1.82; 1,105 of 1,161 at 1.81; 1,095 of 1,151 at 1.80; 1,078 of 1,134 at 1.78; 1,075 of 1,131 at 1.77; 1,066 of 1,122 at 1.76; 1,057 of 1,112 at 1.75; 1,051 of 1,105 at 1.74; 1,048 of 1,103 at 1.73; 1,047 of 1,102 at 1.71 and 1.72; 1,044 of 1,101 with RTS6x 1.5; 1,008 of 1,096 at 1.67, the first whole run; 996 of 1,090 at 1.62) and
+901 of 902 ill-formed ones are refused. The 56 that do not pass, and the one accepted:
 
 | | cases | what |
 |---|---|---|
-| the expectation is Windows' | 41 differ | the size of a pointer, `size_t`, `fpos_t` and the fast integer types, `%p`'s spelling, a hash of a 32-bit `size_t` and the bucket order it gives (29); Microsoft's vtordisp layout; `%a`'s digits; `numeric_limits<int>::traps`; `__STDC_HOSTED__` 0; a stack overflow Windows ends and the C6747's larger stack does not; `terminate`'s exit status; `1 << 62` as a `size_t` (2); `argc`, which is 0 on the simulator (3); `set_terminate`'s first answer, a null pointer for the default handler where Microsoft's runtime answers a function ([get.terminate]'s note allows either) |
+| the expectation is Windows' | 42 differ | the size of a pointer, `size_t`, `fpos_t` and the fast integer types, `%p`'s spelling, a hash of a 32-bit `size_t` and the bucket order it gives (29); Microsoft's vtordisp layout; `%a`'s digits; `numeric_limits<int>::traps`; `__STDC_HOSTED__` 0; a stack overflow Windows ends and the C6747's larger stack does not; `terminate`'s exit status; `1 << 62` as a `size_t` (2); `argc`, which is 0 on the simulator (3); `set_terminate`'s first answer, a null pointer for the default handler where Microsoft's runtime answers a function ([get.terminate]'s note allows either); the words of `bad_typeid::what()`, Microsoft's "Attempted a typeid of nullptr pointer!" where RTS6x says `std::bad_typeid` (l7a bad_typeid_and_bad_cast, which until 1.74 read address 0 instead of throwing) |
 | a last digit | 1 differs | `acosh(2.0)` one unit in the last place from Microsoft's (l7a cmath_c99_names) |
-| documented in `docs\EXCLUSIONS.md` | 3 differ, 1 accepted | a pointer caught by reference; `bad_typeid` and a null `typeid` (2). Accepted: r1n10, `thread_local`'s address as a template argument |
-| documented in `docs\IMPLEMENTATION-DEFINED.md` | 4 differ, 3 refused | threads, which the C6747 cannot start - `std::thread`'s constructor throws (ns05, fl02, and p155's lt01 and lt02, which did not link before RTS6x 1.6); `alignas(16)` on a local, `#pragma pack(1)` and `<fenv.h>` |
+| documented in `docs\EXCLUSIONS.md` | 1 differs, 1 accepted | a pointer caught by reference. Accepted: r1n10, `thread_local`'s address as a template argument |
+| documented in `docs\IMPLEMENTATION-DEFINED.md` | 6 differ, 3 refused | threads, which the C6747 cannot start - `std::thread`'s constructor throws (ns05, fl02, p176's th01, p155's lt01 and lt02, which did not link before RTS6x 1.6, and p175's at02, which also asks that an atomic int be lock-free, as it is not there); `alignas(16)` on a local, `#pragma pack(1)` and `<fenv.h>` |
 | tests of Windows itself | 3 do not link | `CreateThread` (w6\tl) |
 
 **What the runs on the C6747 found, and what became of it.** At 1.67, the first whole run: `q - p` of two pointers
@@ -135,7 +236,9 @@ mended in cpp11 1.69, set p170, whose first program then showed x86_64-windows l
 parameter standing, mended with it. A violated `noexcept` or `throw(T...)` list never reached the program's handlers (w6 nx01, ux01-05, p160 eh02; an exclusion) - cpp11 1.71 calls `std::terminate` where its pad called `abort`, and RTS6x 1.5's unwinder takes a list with types for the barrier it is and enters `__cxa_call_unexpected` from the function's caller. `exception_ptr`, `current_exception` and
 `rethrow_exception` did not link (l7a exception_ptr_and_nesting, p155 lt01-03; an exclusion) - RTS6x 1.6 counts
 who holds an exception object and has them, set p171; two of the four pass, and the two that start a thread end
-where `std::thread`'s constructor throws.
+where `std::thread`'s constructor throws. `typeid(*p)` of a null pointer read address 0 (p163 ty01, l7a
+bad_typeid_and_bad_cast; an exclusion) - cpp11 1.74 tests the pointer and calls `__cxa_bad_typeid`, which RTS6x
+had since 1.3; ty01 passes, and the other differs now only in the words of `what()`.
 
 Two cases need minutes on the simulator (r125 op12 at `-O0`, p154 lr02), hence the script's long limits.
 

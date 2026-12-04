@@ -12,7 +12,9 @@
 # run's verdicts into baseline-c6747.tsv (the cases run, the others kept).
 param(
     [string]$Cpp11 = (Join-Path $PSScriptRoot "..\..\..\..\..\GRIDEd\x64\Release\cpp11.exe"),
-    [string]$Levels = "-O0,-O2",
+    # -O1 since cpp11 1.86: the electrical engineer's trial of 1.83 found -O2 wrong where -O1 was right, and asked
+    # for the C6747's gate at -O1 and -O2; -O1 is the level its report gave engineers to fall back on
+    [string]$Levels = "-O0,-O1,-O2",
     [string]$Filter = "",
     [string]$Out = (Join-Path $env:TEMP "cpp11-conformance-c6747"),
     [int]$Shards = 6,
@@ -195,10 +197,10 @@ if ($Freeze) {
     for ($i = 0; $i -lt $cases.Count; $i++) {
         $c = $cases[$i]; $r = $rows[$i]
         $b = [ordered]@{ set = $c.set; group = $c.group; case = $c.case }
-        foreach ($l in @("O0", "O2")) { $b.$l = $(if ($lvls -contains $l) { $r.$l } elseif ($baseline["$($c.set)/$($c.group)/$($c.case)"]) { $baseline["$($c.set)/$($c.group)/$($c.case)"].$l } else { "" }) }
+        foreach ($l in @("O0", "O1", "O2")) { $b.$l = $(if ($lvls -contains $l) { $r.$l } elseif ($baseline["$($c.set)/$($c.group)/$($c.case)"]) { $baseline["$($c.set)/$($c.group)/$($c.case)"].$l } else { "" }) }
         $baseline["$($c.set)/$($c.group)/$($c.case)"] = [pscustomobject]$b
     }
-    $text = @("set`tgroup`tcase`tO0`tO2") + @(foreach ($c in $all) { $b = $baseline["$($c.set)/$($c.group)/$($c.case)"]; if ($b) { "$($b.set)`t$($b.group)`t$($b.case)`t$($b.O0)`t$($b.O2)" } })
+    $text = @("set`tgroup`tcase`tO0`tO1`tO2") + @(foreach ($c in $all) { $b = $baseline["$($c.set)/$($c.group)/$($c.case)"]; if ($b) { "$($b.set)`t$($b.group)`t$($b.case)`t$($b.O0)`t$($b.O1)`t$($b.O2)" } })
     [IO.File]::WriteAllText($baseFile, (($text -join "`n") + "`n"))
     "baseline written: $baseFile"
     exit 0

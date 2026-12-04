@@ -1,0 +1,61 @@
+std::is_nothrow_assignable<C &, int>::value                0
+std::is_nothrow_assignable<D &, int>::value                1
+std::is_nothrow_assignable<E &, int>::value                0
+std::is_nothrow_assignable<C &, F>::value                  0
+std::is_nothrow_assignable<D &, G>::value                  1
+noexcept(takeC(1))                                         0
+noexcept(takeD(1))                                         1
+noexcept(takeE(1))                                         0
+noexcept(takeC(F()))                                       0
+noexcept(takeD(G()))                                       1
+noexcept(*c = 1)                                           0
+noexcept(*d = 1)                                           1
+noexcept(takeK(*k))                                        0
+noexcept(takeM(*m))                                        0
+noexcept(takeM(static_cast<M &&>(*m)))                     1
+noexcept(takeM(makeM()))                                   1
+noexcept(takeK(makeK()))                                   0
+noexcept(takeP(*p))                                        1
+noexcept(static_cast<K>(*k))                               0
+noexcept((K)*k)                                            0
+noexcept(K(*k))                                            0
+noexcept(M(*m))                                            0
+noexcept(M(static_cast<M &&>(*m)))                         1
+noexcept(sizeof(K(*k)))                                    1
+noexcept(sizeof(makeK()))                                  1
+noexcept(noexcept(takeK(*k)))                              1
+noexcept(i + (int)sizeof(C(1)))                            1
+noexcept(makeX())                                          0
+noexcept(makeY())                                          1
+noexcept(X1())                                             0
+noexcept(X2())                                             0
+noexcept(Y1())                                             1
+noexcept(K())                                              0
+noexcept(M())                                              1
+noexcept(g1())                                             1
+noexcept(g2())                                             0
+noexcept(g3())                                             1
+noexcept(g4())                                             0
+noexcept(g5())                                             1
+noexcept(pn())                                             1
+noexcept(pt())                                             0
+noexcept(v->a())                                           1
+noexcept(v->b())                                           0
+noexcept(w->a())                                           1
+noexcept(w->b())                                           0
+std::is_nothrow_destructible<X1>::value                    0
+std::is_nothrow_destructible<X2>::value                    0
+std::is_nothrow_destructible<X3>::value                    0
+std::is_nothrow_destructible<X4>::value                    0
+std::is_nothrow_destructible<Y1>::value                    1
+std::is_nothrow_destructible<Y1[3]>::value                 1
+std::is_nothrow_destructible<K>::value                     1
+std::is_nothrow_destructible<V>::value                     1
+std::is_nothrow_destructible<P>::value                     1
+std::is_nothrow_destructible<int>::value                   1
+std::is_nothrow_constructible<K>::value                    0
+std::is_nothrow_constructible<M>::value                    1
+std::is_nothrow_constructible<M, M>::value                 1
+std::is_nothrow_constructible<M, const M &>::value         0
+std::is_nothrow_constructible<Y1>::value                   1
+std::is_nothrow_copy_constructible<K>::value               0

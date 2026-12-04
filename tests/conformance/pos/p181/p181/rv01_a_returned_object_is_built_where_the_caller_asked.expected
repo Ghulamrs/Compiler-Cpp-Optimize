@@ -1,0 +1,9 @@
+values 1 2 3 5 5 16 7 3 12 0
+in place 1111111111
+more 8 9 3 6 101 2 11
+more in place 1111111
+assigned 12 1
+containers 3 2 2 1 2
+after growing 4 3 2 6
+13 46
+made == gone: 1, misplaced: 0

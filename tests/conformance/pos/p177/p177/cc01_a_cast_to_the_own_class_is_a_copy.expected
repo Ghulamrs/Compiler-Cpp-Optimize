@@ -1,0 +1,38 @@
+a
+copy K
+101
+~K 101
+b
+copy K
+101
+~K 101
+c
+copy K
+~K 7
+1
+d
+copy K
+~K 8
+1
+e
+copy K
+101 1
+f
+copy K
+101
+~K 101
+g
+copy B
+11
+h
+copy B
+11
+i
+copy B
+11
+j
+5 5
+1
+end
+~K 101
+~K 1

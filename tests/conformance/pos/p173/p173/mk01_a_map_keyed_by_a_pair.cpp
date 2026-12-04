@@ -32,7 +32,7 @@ int main() {
     }
     std::printf("named still holds %d element(s)\n", (int)named.second.size());
 
-    // (a key whose member is a std::string is EXCLUSIONS.md's: its program does not link)
+    // (a key whose member is a std::string is p174's vi01: until 1.74 its program did not link)
     std::map<std::pair<long, int>, int> counts;
     counts[std::make_pair(7L, 1)] += 3;
     counts[std::pair<long, int>(7, 1)] += 4;

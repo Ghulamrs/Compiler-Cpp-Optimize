@@ -1,0 +1,29 @@
+globals                made 2 copied 0 moved 0 gone 0
+1
+K a = K(1)             made 3 copied 0 moved 0 gone 1
+2
+K a(K(2))              made 4 copied 0 moved 0 gone 2
+3
+K(K(K(3)))             made 5 copied 0 moved 0 gone 3
+4
+take(K(4))             made 6 copied 0 moved 0 gone 4
+11
+take2(K, K)            made 8 copied 0 moved 0 gone 6
+7
+take(make(7))          made 9 copied 0 moved 0 gone 7
+8 1 2
+from functions         made 12 copied 0 moved 0 gone 10
+-1 9 9
+copy and move          made 13 copied 1 moved 1 gone 13
+10
+12
+in a loop              made 16 copied 1 moved 1 gone 16
+21
+20 22
+scopes                 made 19 copied 1 moved 1 gone 19
+~Thrower 1
+caught -2
+~Thrower 3
+caught 4
+after throws           made 20 copied 1 moved 1 gone 20
+abc abcd 3 x

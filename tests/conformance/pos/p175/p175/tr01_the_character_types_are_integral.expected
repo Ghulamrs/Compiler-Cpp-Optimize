@@ -1,0 +1,15 @@
+char      integral 1 arithmetic 1 fundamental 1 scalar 1 signed 1 unsigned 0 compound 0 | 1 1
+schar     integral 1 arithmetic 1 fundamental 1 scalar 1 signed 1 unsigned 0 compound 0 | 1 1
+uchar     integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 1 1
+wchar_t   integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 2 1
+char16_t  integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 2 1
+char32_t  integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 4 1
+const c32 integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 4 1
+int       integral 1 arithmetic 1 fundamental 1 scalar 1 signed 1 unsigned 0 compound 0 | 4 1
+ulong     integral 1 arithmetic 1 fundamental 1 scalar 1 signed 0 unsigned 1 compound 0 | 4 1
+bool: integral 1 unsigned 1; float: signed 1; void: fundamental 1
+nullptr_t: fundamental 1 1 scalar 1 arithmetic 0 compound 0
+3 2 1 1 | 13 12
+0 1 no yes
+42 7 1 1 1 99
+converted in a condition

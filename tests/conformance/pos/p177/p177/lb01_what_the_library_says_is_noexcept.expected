@@ -1,0 +1,105 @@
+std::is_nothrow_destructible<std::string>::value                   1
+std::is_nothrow_destructible<std::vector<int> >::value             1
+std::is_nothrow_destructible<MI>::value                            1
+std::is_nothrow_destructible<UP>::value                            1
+std::is_nothrow_destructible<SP>::value                            1
+std::is_nothrow_destructible<HoldsVector>::value                   1
+std::is_nothrow_destructible<HoldsBoth>::value                     1
+std::is_nothrow_destructible<std::exception>::value                1
+std::is_nothrow_move_constructible<std::string>::value             1
+std::is_nothrow_move_constructible<UP>::value                      1
+std::is_nothrow_move_assignable<UP>::value                         1
+std::is_nothrow_move_constructible<SP>::value                      1
+std::is_nothrow_copy_constructible<SP>::value                      1
+std::is_nothrow_default_constructible<UP>::value                   1
+std::is_nothrow_default_constructible<SP>::value                   1
+std::is_nothrow_default_constructible<IL>::value                   1
+std::is_nothrow_move_constructible<TI>::value                      1
+std::is_nothrow_copy_constructible<TI>::value                      1
+std::is_nothrow_move_assignable<TI>::value                         1
+std::is_nothrow_move_constructible<PI>::value                      1
+std::is_nothrow_move_assignable<PI>::value                         1
+std::is_nothrow_move_constructible<std::tuple<Thrower, int> >::value 0
+std::is_nothrow_move_constructible<std::tuple<Mover, int> >::value 1
+std::is_nothrow_move_assignable<std::tuple<Thrower, int> >::value  0
+std::is_nothrow_default_constructible<std::exception>::value       1
+std::is_nothrow_copy_constructible<std::exception>::value          1
+std::is_nothrow_default_constructible<std::bad_alloc>::value       1
+std::is_nothrow_copy_constructible<std::bad_alloc>::value          1
+noexcept(m.size())                                                 1
+noexcept(m.empty())                                                1
+noexcept(m.max_size())                                             1
+noexcept(m.begin())                                                1
+noexcept(m.end())                                                  1
+noexcept(m.cbegin())                                               1
+noexcept(m.clear())                                                1
+noexcept(si.size())                                                1
+noexcept(si.empty())                                               1
+noexcept(si.begin())                                               1
+noexcept(si.end())                                                 1
+noexcept(si.clear())                                               1
+noexcept(a.size())                                                 1
+noexcept(a.empty())                                                1
+noexcept(a.max_size())                                             1
+noexcept(a.begin())                                                1
+noexcept(a.end())                                                  1
+noexcept(a.cbegin())                                               1
+noexcept(a.data())                                                 1
+noexcept(a.swap(a))                                                1
+noexcept(at->swap(*at))                                            0
+noexcept(am->swap(*am))                                            1
+noexcept(il.size())                                                1
+noexcept(il.begin())                                               1
+noexcept(il.end())                                                 1
+noexcept(std::begin(il))                                           1
+noexcept(std::end(il))                                             1
+noexcept(IL())                                                     1
+noexcept(std::move(s))                                             1
+noexcept(std::move(i))                                             1
+noexcept(std::forward<int>(i))                                     1
+noexcept(std::forward<Thrower>(*th))                               1
+noexcept(std::swap(i, j))                                          1
+noexcept(std::swap(*th, *th))                                      0
+noexcept(std::swap(*mv, *mv))                                      1
+noexcept(std::swap(x, y))                                          1
+noexcept(p.swap(p))                                                1
+noexcept(std::swap(p, p))                                          1
+noexcept(pt->swap(*pt))                                            0
+noexcept(pm->swap(*pm))                                            1
+noexcept(pl->swap(*pl))                                            0
+noexcept(pq->swap(*pq))                                            1
+noexcept(p = static_cast<PI &&>(p))                                1
+noexcept(*pt = static_cast<std::pair<Thrower, int> &&>(*pt))       0
+noexcept(t.swap(t))                                                1
+noexcept(tt->swap(*tt))                                            0
+noexcept(tm->swap(*tm))                                            1
+noexcept(t = static_cast<TI &&>(t))                                1
+noexcept(u.get())                                                  1
+noexcept(u.release())                                              1
+noexcept(u.reset())                                                1
+noexcept(u.swap(u))                                                1
+noexcept(UP())                                                     1
+noexcept(UP(nullptr))                                              1
+noexcept(u = nullptr)                                              1
+noexcept(sp.get())                                                 1
+noexcept(sp.reset())                                               1
+noexcept(sp.use_count())                                           1
+noexcept(SP())                                                     1
+noexcept(SP(sp))                                                   1
+noexcept(sp = sp)                                                  1
+noexcept(WP(sp))                                                   1
+noexcept(wp = sp)                                                  1
+noexcept(wp.lock())                                                1
+noexcept(s.size())                                                 1
+noexcept(s.c_str())                                                1
+noexcept(s.data())                                                 1
+noexcept(s.clear())                                                1
+noexcept(s.begin())                                                1
+noexcept(std::exception())                                         1
+noexcept(std::exception(ex))                                       1
+noexcept(std::bad_alloc())                                         1
+noexcept(std::terminate())                                         1
+noexcept(typeid(int).name())                                       1
+noexcept(typeid(int) == typeid(long))                              1
+noexcept(typeid(int).before(typeid(long)))                         1
+noexcept(typeid(int).hash_code())                                  1

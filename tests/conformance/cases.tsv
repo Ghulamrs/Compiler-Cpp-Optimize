@@ -573,7 +573,7 @@ f130	c2-except	ex10_throw_in_ctor_releases_new_and_array_partial	pos	output	0
 f130	c2-except	ex12_throw_pointer_and_nullptr_and_const	pos	own	0	a pointer handler matches a thrown nullptr, [except.handle]/3; cl's and clang's Microsoft runtime let it past
 f130	c2-except	ex16_destructors_in_handler_scope_and_rethrow_in_nested_function	pos	output	0	
 f130	c2-except	ex17_exception_specification_on_pointers_and_virtuals	pos	output	0	
-f130	c2-except	ex18_terminate_on_uncaught_exit_code	pos	output	-1073740791	
+f130	c2-except	ex18_terminate_on_uncaught_exit_code	pos	run	-1073740791	the exit code alone: what is printed is the runtime's - Microsoft's loses the buffered line and says nothing; grt and RTS6x write it and name the exception (G8, 2026-11-25)
 f130	c2-except	ex19_throw_class_with_dtor_and_copy_elision_in_throw	pos	output	0	
 f130	c2-except	ex20_new_handler_called	pos	output	5	
 f130	d1-lib-support	ls05_new_header	pos	output	0	
@@ -1994,3 +1994,102 @@ p170	p170	hl01_a_handlers_locals_when_an_exception_leaves_it	pos	output	0
 p170	p170	hl02_a_by_value_parameter_left_four_ways	pos	output	0	
 p171	p171	ep01_an_exception_outlives_its_handler	pos	output	0	
 p173	p173	mk01_a_map_keyed_by_a_pair	pos	output	0	
+p174	p174	vi01_a_member_value_initialised_after_a_constructor_template	pos	output	0	
+p174	p174	dt01_a_destructor_named_with_template_arguments	pos	output	0	
+p175	p175	at01_the_operations_of_an_atomic_object	pos	output	0	
+p175	p175	at02_lock_free_among_threads	pos	output	0	
+p175	p175	tr01_the_character_types_are_integral	pos	output	0	
+p175	p175	cr01_cv_on_a_reference_is_ignored	pos	output	0	
+p175	p175	dc01_a_function_that_returns_a_pointer_to_a_function	pos	output	0	
+p175	p175	rb01_a_reference_bound_through_a_conversion_function	pos	output	0	
+p175	p175	tu01_tuples_pairs_and_function_objects	pos	output	0	
+p176	p176	sq01_the_sequence_containers	pos	output	0	
+p176	p176	as01_the_associative_and_unordered_containers	pos	output	0	
+p176	p176	al01_the_algorithms	pos	output	0	
+p176	p176	st01_strings_conversions_and_streams	pos	output	0	
+p176	p176	sm01_smart_pointers_time_engines_and_regex	pos	output	0	
+p176	p176	th01_threads_locks_and_futures	pos	output	0	
+p176	p176	so01_a_move_only_element_sorted	pos	output	0	
+p176	p176	lk01_a_member_template_hides_a_global	pos	output	0	
+p176	p176	ws01_the_wide_streams_where_they_are_named	pos	output	0	
+p176	p176	ex01_a_handler_late_in_a_very_large_function	pos	output	0	
+p177	p177	ad01_argument_dependent_lookup_past_a_nearer_name	pos	output	0	
+p177	p177	cc01_a_cast_to_the_own_class_is_a_copy	pos	output	0	
+p177	p177	dc01_delete_of_a_cast_and_dynamic_cast_without_a_question	pos	output	0	
+p177	p177	df01_defaulted_assignments_side_by_side	pos	output	0	
+p177	p177	dm01_a_call_through_a_static_data_member_pointer	pos	output	0	
+p177	p177	lb01_what_the_library_says_is_noexcept	pos	output	0	
+p177	p177	ns01_an_exception_specification_names_the_parameters	pos	output	0	
+p177	p177	ns02_member_templates_keep_their_exception_specification	pos	output	0	
+p177	p177	nx01_what_the_noexcept_operator_counts	pos	output	0	
+p178	p178	ce01_a_temporary_is_the_object_it_initialises	pos	output	0	
+p178	p178	ce02_built_in_place_outside_the_frame	pos	output	0	
+p178	p178	dg01_an_object_built_from_a_temporary_at_namespace_scope	pos	output	0	
+p179	p179	mp01_member_pointers_declared_inside_their_class	pos	output	0	
+p179	p179	nv01_noexcept_on_variadic_templates_and_lambdas	pos	output	0	
+p179	p179	pb01_a_pointer_reference_bound_to_an_array	pos	output	0	
+p179	p179	rf01_a_reference_initialised_in_parentheses	pos	output	0	
+p179	p179	tt01_a_template_template_parameter_from_a_fixed_template	pos	output	0	
+p179	p179neg	dc01_copy_of_a_class_that_wrote_a_move_assignment	neg	refuse		
+p179	p179neg	dc02_by_value_copy_through_a_member_whose_copy_is_deleted	neg	refuse		
+p179	p179neg	dc03_no_move_constructor_and_a_deleted_copy	neg	refuse		
+p180	p180	as01_an_assignment_is_an_lvalue	pos	output	0	
+p180	p180	bo01_built_in_operators_on_a_class_that_converts	pos	output	0	
+p180	p180	dc01_a_cast_from_another_class	pos	output	0	
+p180	p180	ep01_an_enumeration_whose_underlying_type_is_fixed	pos	output	0	
+p180	p180	fd01_a_function_and_the_types_that_name_one	pos	output	0	
+p180	p180	na01_a_new_arrays_listed_elements	pos	output	0	
+p180	p180	ne01_a_members_noexcept_with_the_class_complete	pos	output	0	
+p180	p180	nl01_each_nested_list_chooses_its_constructor	pos	output	0	
+p180	p180	op01_the_built_in_operator_beside_a_classs_own	pos	output	0	
+p180	p180	rb01_a_reference_from_a_braced_list	pos	output	0	
+p180	p180	sz01_a_string_position_written_as_zero	pos	output	0	
+p180	p180	ta01_operators_inside_a_template_argument	pos	output	0	
+p180	p180neg	am01_a_classs_operator_and_the_built_in_one	neg	refuse		
+p180	p180neg	am02_copy_initialisation_two_ways	neg	refuse		
+p180	p180neg	am03_a_reference_bound_two_ways	neg	refuse		
+p180	p180neg	am04_an_aggregates_member_two_ways	neg	refuse		
+p180	p180neg	at01_noreturn_on_a_class	neg	refuse		
+p180	p180neg	at02_carries_dependency_on_an_enumeration	neg	refuse		
+p181	p181	ci01_a_constexpr_function_in_two_units	pos	output	0	
+p181	p181	co01_a_temporary_in_an_arm_of_a_conditional	pos	output	0	
+p181	p181	dp01_deduction_from_a_pointer_variable_to_a_base	pos	output	0	
+p181	p181	ef01_an_enumeration_in_a_function_type_argument	pos	output	0	
+p181	p181	ei01_an_explicit_instantiation_is_emitted	pos	output	0	
+p181	p181	mt01_a_member_of_a_returned_temporary	pos	output	0	
+p181	p181	nr01_the_named_return_value	pos	output	0	
+p181	p181	rv01_a_returned_object_is_built_where_the_caller_asked	pos	output	0	
+p181	p181	um01_a_members_default_arguments_in_a_constructor	pos	output	0	
+p181	p181	vc01_a_class_returned_through_a_virtual_call	pos	output	0	
+p182	p182	cx01_constexpr_and_special_members	pos	output	0	
+p182	p182	fr01_a_friend_defined_in_its_class	pos	output	0	
+p182	p182	la01_lambdas_const_captures_member_templates_packs	pos	output	0	
+p182	p182	mt01_member_templates	pos	output	0	
+p182	p182	nl01_name_lookup_across_namespaces	pos	output	0	
+p182	p182	tp01_templates_named_and_deduced	pos	output	0	
+p182	p182	un01_std_swap_of_an_unnamed_union	pos	output	0	
+p183	p183	dn01_denormals_as_the_target_has_them	pos	output	0	
+p183	p183	ho01_sstream_cmath_iostream_in_that_order	pos	output	0	
+p183	p183	tt01_traits_named_through_std	pos	output	0	
+p183	p183neg	tn01_a_trait_named_without_std	neg	refuse		
+p184	p184	cq01_class_conditional_constant	pos	output	0	
+p184	p184	pr01_recurrence_through_one_pointer	pos	output	0	
+p184	p184	td01_member_typedef_over_incomplete_class	pos	output	0	
+p184	p184	ud01_directive_names_at_their_level	pos	output	0	
+p184	p184neg	cn01_class_conditional_assert_false	neg	refuse		
+p185	p185	dv01_quotient_as_the_arithmetic_has_it	pos	output	0	
+p185	p185	tm01_ti_macros_with_the_target	pos	output	0	
+p186	p186	lp00_trial_recurrence_sweep	pos	output	0	
+p186	p186	lp01_recurrences_one_pointer_lengths_0_40	pos	output	0	
+p186	p186	lp02_interleaved_in_place_lengths_0_40	pos	output	0	
+p186	p186	lp03_reductions_strides_nests_lengths_0_40	pos	output	0	
+p186	p186	lp04_pointers_that_may_overlap_lengths_0_40	pos	output	0	
+p187	p187	pv01_local_stored_in_a_volatile_expression_read_after_a_pointer_store	pos	output	0	
+p187	p187	sp01_pointer_stepped_by_add_through_a_pipelined_loop	pos	output	0	
+p187	p187	se01_predicated_select_of_constants_made_twice	pos	output	0	
+p187	p187	se02_select_of_a_constant_in_a_loop_left_in_place	pos	output	0	
+p187	p187	ob01_local_arrays_told_apart_in_a_pipelined_loop	pos	output	0	
+p187	p187	hp01_pointer_held_through_a_pipelined_cascade	pos	output	0	
+p187	p187	sb01_bases_stepped_under_names_of_their_own	pos	output	0	
+p187	p187	ap01_pointers_told_apart_before_a_pipelined_loop	pos	output	0	
+p187	p187	pb01_loop_bound_kept_when_the_pipeliner_runs_short_of_registers	pos	output	0	
