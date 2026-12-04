@@ -46,6 +46,11 @@ private:
     bool syntaxNamed_ = false;   // -masm= was given; the clang fallback asks this
     std::string linkTo_;
     std::vector<std::string> temporaries_;
+    // One for each of temporaries_: true where the file to assemble is not this compiler's .s but an assembly source
+    // the caller gave (.asm, .s) - assembled with the rest, never removed, its object named apart from it.
+    std::vector<bool> given_;
+    std::string objectForTemporary(std::size_t k) const;
+    bool preprocessToFile_ = false;   // --preproc_only: <name>.pp, as cl6x writes it
     std::vector<std::string> objects_;
 
     struct MacroEdit {

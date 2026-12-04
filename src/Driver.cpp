@@ -22,6 +22,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <cctype>
 #include <fstream>
 #include <iostream>
 #include <mutex>
@@ -247,6 +248,11 @@ void Driver::usage(char *file) {
         "         link together\n"
         "       -c stops at one object file per input, named by -o or after the\n"
         "         input, in the current directory\n"
+        "       an input named .asm or .s is assembly: it is not compiled but\n"
+        "         assembled with the rest, by the target's assembler, and linked\n"
+        "       -E writes each input as the preprocessor leaves it, on stdout or\n"
+        "         to the file -o names, and compiles nothing; --preproc_only\n"
+        "         (-ppo), TI's spelling, writes <name>.pp here as cl6x does\n"
         "       -S stops after this compiler and writes assembly instead: one .s\n"
         "         per input, or -o to name the output of a single one\n"
         "       -D defines a macro, '-DN' meaning '-DN=1'; -U removes one, and\n"
@@ -818,6 +824,7 @@ void Driver::removeTemporaries() {
     names.clear();
     removeFolders();
     temporaries_.clear();
+    given_.clear();
 }
 
 static std::string shellQuote(const std::string &s) {
@@ -857,6 +864,25 @@ std::vector<std::pair<std::string, std::string> > Driver::macrosFor() const {
         if (!e.undef) macros.push_back(std::make_pair(e.name, e.value));
     }
     return macros;
+}
+
+// **An assembly source among the inputs** (1.93; the user's "any project could have .asm file in it as well which by
+// default would be acceptible to the compiler"): cl6x takes file.asm beside file.cpp and hands it to its assembler
+// (--asm_file, "default for .asm"), and so does this - .asm or .s, to asm6x for tms6747, to the assembler the
+// Windows spelling goes to there. Nothing is compiled of it; it is assembled with what was, and linked.
+static bool isAssemblyInput(const std::string &name) {
+    const std::size_t dot = name.rfind('.');
+    if (dot == std::string::npos) return false;
+    std::string s = name.substr(dot);
+    for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s == ".asm" || s == ".s";
+}
+// The object a file to assemble goes to on the way to a link: beside this compiler's own .s, under its name - and
+// for a source the caller gave, a temporary's name, so that nothing is written, or removed, beside their file.
+std::string Driver::objectForTemporary(std::size_t k) const {
+    std::string t = k < given_.size() && given_[k] ? temporaryName(static_cast<int>(k)) : temporaries_[k];
+    const std::size_t dot = t.rfind('.');
+    return (dot == std::string::npos ? t : t.substr(0, dot)) + ".obj";
 }
 
 bool Driver::assembleObjects() {
@@ -936,9 +962,9 @@ static bool fileExists(const std::string &path) {
 // since CCS ships only the other and a C++ program that throws needs it.
 bool Driver::linkTi() {
     std::vector<std::string> objects, steps;
-    for (const std::string &t : temporaries_) {
-        std::size_t dot = t.rfind('.');
-        std::string obj = (dot == std::string::npos ? t : t.substr(0, dot)) + ".obj";
+    for (std::size_t k = 0; k < temporaries_.size(); k++) {
+        const std::string &t = temporaries_[k];
+        std::string obj = objectForTemporary(k);
         steps.push_back(shellQuote(tiAssembler()) + (asmCompress_.empty() ? "" : " " + asmCompress_) + " " + shellQuote(t) +
                         " -o " + shellQuote(obj));
         objects.push_back(obj);
@@ -1039,10 +1065,9 @@ bool Driver::link() {
         std::vector<std::string> objects, steps;
         objects.reserve(temporaries_.size());
         steps.reserve(temporaries_.size());
-        for (const std::string &t : temporaries_) {
-            std::size_t dot = t.rfind('.');
-            std::string obj = (dot == std::string::npos ? t : t.substr(0, dot))
-                              + ".obj";
+        for (std::size_t k = 0; k < temporaries_.size(); k++) {
+            const std::string &t = temporaries_[k];
+            std::string obj = objectForTemporary(k);
             // The same choice assembleObjects makes, and for the same reason -
             // ml64 cannot mark a mergeable definition COMDAT and clang can.
             std::string step;
@@ -1228,6 +1253,8 @@ bool Driver::parseArguments(int argc, char **argv) {
             addMacroEdit(text, undef);
         } else if (std::strcmp(argv[i], "-E") == 0) {
             preprocessOnly_ = true;
+        } else if (std::strcmp(argv[i], "--preproc_only") == 0 || std::strcmp(argv[i], "-ppo") == 0) {
+            preprocessOnly_ = preprocessToFile_ = true;
         } else if (std::strcmp(argv[i], "-S") == 0) {
             assemblyOnly_ = true;
         } else if (std::strcmp(argv[i], "-c") == 0) {
@@ -1276,11 +1303,33 @@ bool Driver::parseArguments(int argc, char **argv) {
 
     if (inputs.empty()) { usage(argv[0]); return false; }
 
-    // -E: each input after phase 4, on stdout, and nothing compiled.
+    // -E: each input after phase 4, and nothing compiled - on stdout, or in the file -o names (1.93; the user's "add a
+    // feature to generate a preprocessed file of some .cpp file", with CCS 7.4 for reference). TI's spelling,
+    // --preproc_only or -ppo, writes <name>.pp in the current directory as cl6x does, or where -o says.
     if (preprocessOnly_) {
+        std::vector<std::string> sources;
+        for (const std::string &in : inputs) if (!isAssemblyInput(in)) sources.push_back(in);
+        if (sources.empty()) { std::fprintf(stderr, "%s: nothing to preprocess - the inputs are assembly\n", argv[0]); std::exit(1); }
+        if (!output.empty() && sources.size() > 1) {
+            std::fprintf(stderr, "%s: -o names a single output, but %zu inputs were given\n", argv[0], sources.size());
+            std::exit(1);
+        }
         try {
-            for (const std::string &in : inputs)
-                std::fputs(Preprocessor(in, searchPath_, macrosFor()).run().text().c_str(), stdout);
+            for (const std::string &in : sources) {
+                std::string to = output;
+                if (to.empty() && preprocessToFile_) {
+                    const std::size_t slash = in.find_last_of("/\\");
+                    const std::string leaf = slash == std::string::npos ? in : in.substr(slash + 1);
+                    const std::size_t dot = leaf.rfind('.');
+                    to = (dot == std::string::npos || dot == 0 ? leaf : leaf.substr(0, dot)) + ".pp";
+                }
+                const std::string text = Preprocessor(in, searchPath_, macrosFor()).run().text();
+                if (to.empty()) { std::fputs(text.c_str(), stdout); continue; }
+                std::ofstream file(to.c_str(), std::ios::binary);
+                if (!file) { std::fprintf(stderr, "%s: cannot write %s\n", argv[0], to.c_str()); std::exit(1); }
+                file << text;
+                if (!quiet_) std::fprintf(stderr, "%s\n", to.c_str());
+            }
         } catch (const CompileFailed &) {
             std::exit(1);  // the diagnostic is written; one thread here, so the exit is the verdict
         }
@@ -1389,6 +1438,11 @@ bool Driver::parseArguments(int argc, char **argv) {
         }
         std::vector<std::string> outs;
         for (const std::string &in : inputs) {
+            if (isAssemblyInput(in)) {
+                std::fprintf(stderr, "%s: %s is assembly already - -S writes nothing for it\n", argv[0], in.c_str());
+                outs.push_back(in);
+                continue;
+            }
             if (!output.empty()) jobs_.push_back(Job{ in, output });
             else if (toStdout_)  jobs_.push_back(Job{ in, "" });
             else                 jobs_.push_back(Job{ in, assemblyNameFor(in) });
@@ -1417,8 +1471,16 @@ bool Driver::parseArguments(int argc, char **argv) {
                 : (hostIsWindows() && !targetIsTi() ? "a.exe" : "a.out");
 
     for (std::size_t i = 0; i < inputs.size(); i++) {
+        if (isAssemblyInput(inputs[i])) {
+            // assembled as it is, with the .s of what is compiled; the file is the caller's and stays
+            temporaries_.push_back(inputs[i]);
+            given_.push_back(true);
+            if (objectOnly_) objects_.push_back(output.empty() ? objectNameFor(inputs[i]) : output);
+            continue;
+        }
         std::string temp = temporaryName(static_cast<int>(i), inputs[i]);
         temporaries_.push_back(temp);
+        given_.push_back(false);
         temporaryNames().push_back(temp);
         jobs_.push_back(Job{ inputs[i], temp });
         if (objectOnly_) objects_.push_back(output.empty()
@@ -1438,6 +1500,21 @@ bool Driver::compile(const Job &job) {
 
     auto t0 = Clock::now();
     Source src = Preprocessor(job.input, searchPath_, macros_).run();
+    // **The preprocessed text beside a compile** (1.93): where GRIDE_PREPROCESS_DIR names a folder, <name>.pp is
+    // written there and the compile goes on - cl6x's --preproc_with_compile. An outlook's "Preprocess File" is a
+    // compile of the one file with the variable set, so the text is what this compile, with the project's own
+    // options, read.
+    if (const char *ppDir = std::getenv("GRIDE_PREPROCESS_DIR")) {
+        if (ppDir[0] != '\0') {
+            const std::size_t slash = job.input.find_last_of("/\\");
+            const std::string leaf = slash == std::string::npos ? job.input : job.input.substr(slash + 1);
+            const std::size_t dot = leaf.rfind('.');
+            const std::string to = std::string(ppDir) + "/" + (dot == std::string::npos || dot == 0 ? leaf : leaf.substr(0, dot)) + ".pp";
+            std::ofstream pp(to.c_str(), std::ios::binary);
+            if (pp) pp << src.text();
+            else std::fprintf(stderr, "%s: cannot write %s\n", program_.c_str(), to.c_str());
+        }
+    }
     auto t1 = Clock::now();
 
     std::vector<Token> tokens = Lexer(src).tokenize();

@@ -2602,6 +2602,13 @@ std::vector<Pending> scheduleBlock(std::vector<Node> &nodes, std::ostringstream 
                                (a.rootOff + a.memSize <= b.rootOff || b.rootOff + b.memSize <= a.rootOff);
             if (a.mem && b.mem && (a.store || b.store) && !apart && mayAlias(a, b)) d = std::max(d, 1);
             if (a.vol && b.vol) d = std::max(d, 1);     // two volatile accesses, loads too: in the program's order, a cycle apart
+            // **A frame access keeps its place against a move of the stack pointer** (1.93, with interrupts): the
+            // two share no register - the access goes through A15 - and so were free to pass each other. The
+            // epilogue then gave the frame up (`MV A15, B15`) a cycle before it read B3 back from it, and the prologue
+            // could store into a frame not yet taken: an interrupt between the two writes its own frame below the
+            // stack pointer, over the word (the C++ timer example at -O2, B3 read back as 5). In the order written,
+            // then - the same packet will do: an instruction past E1 completes before an interrupt's first.
+            if ((a.mem && a.frameBased && (b.writes & bitOf("B15"))) || (b.mem && b.frameBased && (a.writes & bitOf("B15")))) d = std::max(d, 0);
             if (d >= 0) b.preds.push_back(std::make_pair(static_cast<int>(j), d));
         }
     }

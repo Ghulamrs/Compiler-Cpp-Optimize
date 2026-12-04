@@ -912,6 +912,43 @@ void Preprocessor::pragma(const std::string &spec, const Tok &at) {
         else if (word == "DATA_SECTION" || word == "CODE_SECTION")
             warn(at, "'#pragma " + word + "' is TI's, and this compiler ignores it - GRIDE's link puts every section "
                      "in one memory; a board's placement needs TI's linker command file and TI's link");
+        // 1.92: TI's INTERRUPT makes the function an interrupt service routine - what it uses saved, the return
+        // through IRP, NRP for NMI_INTERRUPT. Read and dropped, as it was, it left an ordinary function: B B3 at its
+        // end and registers written over under the interrupted code, with nothing said (the trial of declarations
+        // against CCS 7.4, 2026-12-04). The keyword `interrupt` is refused; so is this, where the code is the
+        // C6747's. On another target no interrupt comes, and the function is what it reads as.
+        // 1.93: and now it is one. `#pragma INTERRUPT`, TI's C++ form, becomes the word before the next function -
+        // `__interrupt` - and `#pragma INTERRUPT(isr)`, its C form, which cl6x refuses in C++ and this takes, becomes
+        // `__interrupt_named(isr);`, which the parser reads at namespace scope.
+        else if (word == "INTERRUPT" || word == "NMI_INTERRUPT") {
+            if (macros_.count("__TMS320C6X__") != 0) {
+                std::string arg = p.substr(e);
+                while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg[0]))) arg.erase(0, 1);
+                const std::string spelled = word == "INTERRUPT" ? "__interrupt" : "__nmi_interrupt";
+                auto put = [&](const std::string &text, Tok::Kind kind) {
+                    Tok t = at;
+                    t.kind = kind; t.text = text; t.space = true; t.wsLen = 0; t.fromMacro = false;
+                    emit(t);
+                };
+                if (arg.empty()) { put(spelled, Tok::Ident); return; }
+                std::string name = arg.size() >= 2 && arg[0] == '(' && arg[arg.size() - 1] == ')' ? arg.substr(1, arg.size() - 2) : std::string();
+                while (!name.empty() && std::isspace(static_cast<unsigned char>(name[0]))) name.erase(0, 1);
+                while (!name.empty() && std::isspace(static_cast<unsigned char>(name[name.size() - 1]))) name.erase(name.size() - 1);
+                bool good = !name.empty() && !std::isdigit(static_cast<unsigned char>(name[0]));
+                for (char c : name) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') good = false;
+                if (!good)
+                    fail(at, "'#pragma " + word + "' stands alone before the function it makes an interrupt service "
+                             "routine, or names it in parentheses: #pragma " + word + "(isr)");
+                put(spelled + "_named", Tok::Ident);
+                put("(", Tok::Punct);
+                put(name, Tok::Ident);
+                put(")", Tok::Punct);
+                put(";", Tok::Punct);
+                return;
+            }
+            warn(at, "'#pragma " + word + "' is TI's, and this compiler ignores it - the function is an ordinary one "
+                     "here, not an interrupt service routine");
+        }
     }
 }
 

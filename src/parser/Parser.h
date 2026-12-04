@@ -1377,6 +1377,7 @@ private:
         // translation units, so it is emitted as a weak/COMDAT definition the
         // linker folds - the same treatment a template specialization gets.
         bool isInline = false;
+        int interrupt = 0;   // TI's `interrupt` among the specifiers: 1, or 2 for the NMI's (Parser::interruptWord)
         int alignAs = 0;   // `alignas(N)` among the specifiers: the largest, else 0
         bool isThreadLocal = false;   // `thread_local`, [dcl.stc]/4: one object per thread
         // `thread_local` on a target that runs one thread and has no thread storage (tms6747): the one
@@ -1586,6 +1587,16 @@ private:
                       int endsCatches);
     std::vector<LabelDef> labels_;
     std::vector<LabelDef> gotos_;
+
+    // **TI's `interrupt`** (1.93). A name to ISO C++, and it stays one: it is the function specifier only in a
+    // declaration at namespace scope, where more of the declaration follows it (`interrupt void isr()`), or stands
+    // between the type and the name. interruptFns_ is every function so declared - by the word, or by #pragma
+    // INTERRUPT, which the preprocessor turns into the word or into __interrupt_named(f); - 1 for IRP, 2 for the NMI.
+    static int interruptWord(const std::string &w) {
+        return w == "interrupt" || w == "__interrupt" ? 1 : w == "__nmi_interrupt" ? 2 : 0;
+    }
+    bool interruptAllowed_ = false;
+    std::map<std::string, int> interruptFns_;
 
     const Token &peek() const { return tokens_[at_]; }
     const Token &peekAt(std::size_t n) const;

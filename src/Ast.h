@@ -668,6 +668,13 @@ public:
     bool isInline() const { return isInline_; }
     void setInline(bool v) { isInline_ = v; }
 
+    // TI's `interrupt` (1.93): 0 an ordinary function, 1 an interrupt service routine - entered from the vector
+    // table, every register a C function may change saved, the return through IRP - 2 the NMI's, through NRP. The
+    // entry is at interruptEntry(), the name the program gave; symbol() is then the body's, <name>$body.
+    int interrupt() const { return interrupt_; }
+    const std::string &interruptEntry() const { return interruptEntry_; }
+    void setInterrupt(int kind, std::string entry) { interrupt_ = kind; interruptEntry_ = std::move(entry); }
+
     // A second name for the same code, emitted as an extra label in front of it.
     // Itanium gives a constructor C1 for a complete object and C2 for a base and
     // clang emits both; empty for everything else, Microsoft included.
@@ -715,6 +722,8 @@ private:
     std::vector<std::string> spec_;
     bool hasThis_ = false;
     bool isInline_ = false;
+    int interrupt_ = 0;
+    std::string interruptEntry_;
     std::string name_;
     std::string symbol_;
     std::string displayName_;

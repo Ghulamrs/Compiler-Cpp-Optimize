@@ -2453,6 +2453,37 @@ void Tms6747::emitTypes() {
     file_ += o.str();
 }
 
+// **An interrupt service routine's entry** (1.93; TI's `interrupt`, with CCS 7.4 for reference) - c90's, word for
+// word. The vector table branches to the function's name with the interrupted code's registers live in all of
+// them, so what is at that name is this: every register a C++ function may change is saved - A0-A9, A16-A31,
+// B0-B9, B16-B31 (the C6000 EABI's save-on-call set, B3 among them) and the loop buffer's ILC and RILC - the
+// function's body, compiled as any function is under the name <name>$body, is called, everything is put back, and
+// the return is through IRP, which gives GIE back - NRP for the NMI's. cl6x saves only what a routine that calls
+// nothing uses; this saves all, as cl6x does for a routine that calls another, and is the same for both.
+// The frame is taken before anything is stored: this compiler's code keeps a live word at *SP, where TI's
+// convention has a free one, and the entry must be safe over both.
+static std::string interruptEntry(const std::string &name, const std::string &body, bool isStatic, bool nmi) {
+    std::vector<std::string> regs;
+    for (int k = 0; k < 10; k++) regs.push_back("A" + std::to_string(k));
+    for (int k = 16; k < 32; k++) regs.push_back("A" + std::to_string(k));
+    for (int k = 0; k < 10; k++) regs.push_back("B" + std::to_string(k));
+    for (int k = 16; k < 32; k++) regs.push_back("B" + std::to_string(k));
+    const int ilc = 4 * static_cast<int>(regs.size()) + 4, frame = (ilc + 8 + 7) / 8 * 8;
+    std::string s;
+    if (!isStatic) s += "\t.global " + name + "\n";
+    s += name + ":\n\tADDK\t-" + std::to_string(frame) + ", B15\n";
+    for (size_t k = 0; k < regs.size(); k++) s += "\tSTW\t" + regs[k] + ", *+B15(" + std::to_string(4 * (k + 1)) + ")\n";
+    s += "\tMVC\tILC, B0\n\tMVC\tRILC, B1\n";
+    s += "\tSTW\tB0, *+B15(" + std::to_string(ilc) + ")\n\tSTW\tB1, *+B15(" + std::to_string(ilc + 4) + ")\n";
+    s += "\tCALLP\t" + body + ", B3\n";
+    s += "\tLDW\t*+B15(" + std::to_string(ilc) + "), B0\n\tLDW\t*+B15(" + std::to_string(ilc + 4) + "), B1\n\tNOP\t4\n";
+    s += "\tMVC\tB0, ILC\n\tMVC\tB1, RILC\n";
+    for (size_t k = 0; k < regs.size(); k++) s += "\tLDW\t*+B15(" + std::to_string(4 * (k + 1)) + "), " + regs[k] + "\n";
+    s += "\tADDK\t" + std::to_string(frame) + ", B15\n";
+    s += std::string("\tB\t") + (nmi ? "NRP" : "IRP") + "\n\tNOP\t5\n";
+    return s;
+}
+
 void Tms6747::emitFunction(const Function &fn) {
     resetLabels();
     // **A function that reads or writes a volatile lvalue keeps its -O** (1.72): a volatile local stays in memory
@@ -2537,6 +2568,8 @@ void Tms6747::emitFunction(const Function &fn) {
     out_.str(std::string());
 
     out_ << "\t.text\n";
+    // an interrupt service routine: its entry at the name the program gave, the function itself after it
+    if (fn.interrupt() != 0) out_ << interruptEntry(fn.interruptEntry(), fn.symbol(), fn.isStatic(), fn.interrupt() == 2);
     // An inline definition may appear in several translation units, so the
     // linker keeps one rather than rejecting the rest: a weak definition,
     // `.weak` in place of `.global` for TI's assembler.
@@ -2570,11 +2603,14 @@ void Tms6747::emitFunction(const Function &fn) {
     if (needFrame) {
         out_ << "\tSTW\tA15, *B15\n";               // in the caller's word
         out_ << "\tMV\tB15, A15\n";
+        // 1.93: the frame is taken before anything is stored in it. The saves came first, below a stack pointer not
+        // yet moved, and an interrupt between a save and the move wrote its own frame over B3 (the stress of the
+        // timer example: a return to 0x68). The scheduler keeps the order (C6xSched.cpp, the frame and B15).
+        spAdjust(-(saveBytes_ + frame + (optimize_ > 0 && (hasCall_ || fn.hasLandingPads() || allocaHere_) ? 8 : 0)));
         for (size_t k = 1; k < saved.size(); k++) {   // a leaf leaves B3 alone
             if (pairAt(k)) { out_ << "\tSTDW\t" << saved[k] << ":" << saved[k + 1] << ", *-A15(" << 4 * (k + 1) << ")\n"; k++; continue; }
             out_ << "\tSTW\t" << saved[k] << ", *-A15(" << 4 * k << ")\n";
         }
-        spAdjust(-(saveBytes_ + frame + (optimize_ > 0 && (hasCall_ || fn.hasLandingPads() || allocaHere_) ? 8 : 0)));
     }
     // The globals the planner gave a register: their addresses formed once, here, for the whole body.
     for (std::map<std::string, std::string>::const_iterator g = globalReg_.begin(); g != globalReg_.end(); ++g)

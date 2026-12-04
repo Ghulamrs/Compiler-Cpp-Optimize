@@ -142,8 +142,8 @@ static std::string tiExtensionNote(const std::string &text, std::size_t pos) {
     };
     auto keyword = [](const std::string &w) -> std::string {
         if (w == "interrupt" || w == "__interrupt")
-            return "'" + w + "' is a keyword of TI's C6000 compiler (an interrupt service routine), which GRIDE's "
-                   "compilers do not have - write the routine in assembly, or build it with TI's cl6x";
+            return "'" + w + "' is TI's word for an interrupt service routine: it goes before a function at namespace "
+                   "scope that returns void and takes nothing - interrupt void isr() - and nowhere else";
         if (w == "cregister")
             return "'cregister' is a keyword of TI's C6000 compiler (a control register: TSCL, IER, CSR), which GRIDE's "
                    "compilers do not have - read and write control registers in assembly";

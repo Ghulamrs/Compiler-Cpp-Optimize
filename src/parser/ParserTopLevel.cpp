@@ -250,11 +250,28 @@ void Parser::topLevel(Program &program) {
     if (externTemplateDeclaration()) return;
     if (templateDeclaration()) return;
 
+    // #pragma INTERRUPT(isr), as the preprocessor hands it on: the function of that name is an interrupt service routine
+    if (peek().kind == TokenKind::Ident && (peek().is("__interrupt_named") || peek().is("__nmi_interrupt_named"))) {
+        const int kind = peek().is("__interrupt_named") ? 1 : 2;
+        at_++;
+        expect("(");
+        interruptFns_[expectIdent("the name of the function the pragma makes an interrupt service routine")] = kind;
+        expect(")");
+        expect(";");
+        return;
+    }
     StorageClass sc;
     Qualifiers quals;
     std::size_t scPos = peek().pos;
     const std::size_t specStart = at_;
+    interruptAllowed_ = true;
     const Type *base = specifiers(&sc, &quals);
+    interruptAllowed_ = false;
+    // `void interrupt isr()`: TI takes the word between the type and the name as well
+    if (peek().kind == TokenKind::Ident && interruptWord(peek().text) != 0 && peekAt(1).kind == TokenKind::Ident) {
+        quals.interrupt = interruptWord(peek().text);
+        at_++;
+    }
     // [dcl.link]/7: linkage, and whether this defines, are what `extern` would give - so
     // `extern "C" int u;` declares and `extern "C" const int k = 5;` is external. No storage class.
     if (direct) {
@@ -348,6 +365,9 @@ void Parser::topLevel(Program &program) {
         src_.fail(d.pos, "'inline' on a variable is a C++17 feature, and this "
                          "compiler is C++11 - 'inline' marks a function's "
                          "definition mergeable across translation units");
+    if (quals.interrupt != 0 && !(peek().is("(") || d.paramsAt != 0 || d.type->isFunction()))
+        src_.fail(d.pos, "'interrupt' is for a function at namespace scope that returns void and takes nothing - an "
+                         "interrupt service routine - and this is not one");
     // [dcl.constexpr]/2: a constexpr function is implicitly inline. 1.81: it was an ordinary definition, and a
     // header's constexpr function included by two files was "already defined" at the link.
     const bool inlineDefinition = inlineFunction || constexprFunction;
@@ -1051,6 +1071,18 @@ void Parser::topLevel(Program &program) {
                   (fn ? "int (*f(void))(void)" : "int (*f(void))[3]") + "'");
     }
 
+    if (quals.interrupt != 0) {
+        if (memberOf != nullptr)
+            src_.fail(d.pos, "an interrupt service routine is a function at namespace scope, not a member: '" + d.name + "'");
+        if (!d.type->isVoid())
+            src_.fail(d.pos, "an interrupt service routine returns nothing: '" + d.name + "' must be void");
+        if (!params.empty() || variadic)
+            src_.fail(d.pos, "an interrupt service routine takes no arguments: write '" + d.name + "()'");
+        const std::map<std::string, int>::const_iterator was = interruptFns_.find(d.name);
+        if (was != interruptFns_.end() && was->second != quals.interrupt)
+            src_.fail(d.pos, "'" + d.name + "' is declared both an interrupt service routine and the NMI's");
+        interruptFns_[d.name] = quals.interrupt;
+    }
     // A member function's constness is written after the parameter list, and
     // it is part of which member this is - Point::get() const and
     // Point::get() are two functions.
@@ -2394,6 +2426,18 @@ void Parser::topLevel(Program &program) {
                                          variadic, regSaveSlot, d.pos,
                                          std::move(fnVars_)));
     program.functions.back().setSymbol(definedSymbol);
+    if (memberOf == nullptr) {
+        // declared an interrupt service routine - here, on a declaration before, or by #pragma INTERRUPT: the entry
+        // takes the name the program gave, and the function itself is its body (Function::interrupt)
+        const std::map<std::string, int>::const_iterator isr = interruptFns_.find(d.name);
+        if (isr != interruptFns_.end()) {
+            if (!emittedReturn->isVoid() || !program.functions.back().params().empty() || variadic)
+                src_.fail(d.pos, "'" + d.name + "' was declared an interrupt service routine, which returns nothing and "
+                                 "takes no arguments");
+            program.functions.back().setInterrupt(isr->second, definedSymbol);
+            program.functions.back().setSymbol(definedSymbol + "$body");
+        }
+    }
     // **-g: the name a debugger shows, as cl's PDB has it**: a specialization
     // with its arguments (`ns::biggest<int>`), a member under its class's whole
     // name (Type::displayTag); GRIDE's step filter `*!std::*` relies on it.

@@ -66,7 +66,10 @@ before the first one set, and `get_terminate` one until then - the default handl
   x86_64-linux and arm64-darwin and is refused on tms6747, whose loads are aligned (c90 refuses it there too since
   1.4); every other `#pragma` is ignored ([cpp.pragma]) - TI's `DATA_ALIGN`, `DATA_SECTION` and `CODE_SECTION`
   with a warning since 1.85, as they change where a C6747 board's data and code go (`alignas(N)` aligns an
-  object), its hints such as `MUST_ITERATE` without one.
+  object), its hints such as `MUST_ITERATE` without one. TI's `INTERRUPT` and `NMI_INTERRUPT` make the
+  function an interrupt service routine on tms6747 since 1.93 (c90 1.10), as the word `interrupt` does - alone before
+  the function, TI's C++ form, or naming it in parentheses, its C form - and are ignored with a warning on the other
+  targets, where no interrupt comes.
 - **TI's macros** on tms6747: since 1.85 `_TMS320C6X`, `_TMS320C6740`, `__TI_EABI__` and `__little_endian__` are
   defined, as TI's cl6x defines them, beside `__TMS320C6X__`, `__TMS320C6740__`, `__C6X__` and `__LITTLE_ENDIAN__`.
   TI's keywords (`interrupt`, `cregister`, `restrict`, `near`, `far`) and intrinsics (`_sadd`, `_mpy2`, ...) are not

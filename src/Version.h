@@ -753,19 +753,51 @@
 // top-level volatile kept (`_Z1fVPi`), C++20's Tn, an inherited constructor template spelled substituted, a static
 // reference's temporary with an extra '?' on Windows. throw-pointer-base-adjust's nullptr_t row is deliberate.
 //
-// 1.92 (2026-12-03): 1.91 built with g++ 11 under -Werror, the code unchanged. Three files used std::find with no
+// 1.92 here (2026-12-03): 1.91 built with g++ 11 under -Werror, the code unchanged. Three files used std::find with no
 // <algorithm>, which libc++ and MSVC include for them and libstdc++ does not; and `c ? Type::kThisConst : 0u` mixes an
 // enumerator with unsigned, which g++'s -Wextra refuses - written unsigned(...) at the four places.
 //
-// 1.93 (2026-12-03): cl names a constructor inherited from a constructor template as the class's own constructor
+// 1.93 here (2026-12-03): cl names a constructor inherited from a constructor template as the class's own constructor
 // template - `??$?0N@DCT@@QEAA@N@Z` - where 1.92 wrote the plain `??0DCT@@QEAA@N@Z` that clang for this ABI also
 // writes; cl is the Microsoft ABI's authority, and names-vs-cl is what said so.
 //
+// 1.92 in GRIDE (2026-12-04): TI's `#pragma INTERRUPT` and `#pragma NMI_INTERRUPT` are refused on tms6747, with c90 1.9 beside
+// it (the user's trial of declarations against CCS 7.4's cl6x, 130 of them: "Only the pragma"). The keyword
+// `interrupt` was refused with a note since 1.85; the pragma, which asks for the same thing, was read and dropped as
+// every unknown pragma is - and the function it named was compiled as an ordinary one, B B3 at its end and no register
+// saved, where cl6x saves what the routine uses and returns through IRP (NRP for the NMI). Wired to a vector it would
+// have run and then destroyed the interrupted code's registers. Now an error on tms6747 saying what TI's pragma does
+// and what to write instead; on the other targets, where no interrupt comes, a warning that it is ignored. The
+// preprocessor only: no pass and no back end is touched, and the code of every program that compiled is 1.91's.
+//
+// 1.93 in GRIDE (2026-12-04): interrupts on the C6747, with c90 1.10, asm6x 1.5, sim6747 1.9, vm6747 1.6 and compile 1.7 beside
+// it (the user's "Now we should build a timer driven interrupt in tms6747 in GRIDEd and GRIDE 2.0. Also add a feature
+// to generate a preprocessed file of some .cpp file. Also add the provision that any project could have .asm file in
+// it", with CCS 7.4 for reference, and of two ways to write the routine: "Both").
+// TI's `interrupt` is taken, and 1.92's refusal of #pragma INTERRUPT is gone with it: `interrupt void isr()`,
+// `__interrupt`, `#pragma INTERRUPT` before a function (TI's C++ form) and `#pragma INTERRUPT(isr)` make the function an
+// interrupt service routine. At the name the program gave is an entry that takes its frame, saves the EABI's
+// save-on-call registers with ILC and RILC, calls the function's body - compiled as any function, under <name>$body -
+// puts everything back and returns through IRP (NRP for #pragma NMI_INTERRUPT). The word is the specifier at namespace
+// scope only and a name everywhere else. cl6x saves only what a routine that calls nothing uses; this saves all.
+// An input named .asm or .s is assembled with the rest and linked, as cl6x takes one. -E takes -o, and TI's
+// --preproc_only (-ppo) writes <name>.pp; where GRIDE_PREPROCESS_DIR names a folder a compile leaves <name>.pp there and
+// goes on, which is what an outlook's Preprocess File runs.
+// **Code that an interrupt may cut into** was wrong in two places, found by running the timer example under 29 timer
+// periods at each level: the prologue stored the saved registers below a stack pointer it had not yet moved, and the
+// scheduler let the epilogue give the frame up before reading B3 back from it. The frame is now taken first, and a
+// frame access keeps its place against a move of B15 (C6xSched.cpp). The code of a function is otherwise 1.91's: 39
+// runs of the examples at -O0, -O1 and -O2 print what 1.91's builds print.
+//
 // 1.94 (2026-12-04): the two 1.91s brought together - GRIDE's (aff0784), which changed this file's history and no
 // source, and this tree's 1.91 to 1.93. The code is 1.93's.
-#define CXX1_VERSION      "1.94"
+//
+// 1.95 (2026-12-04): GRIDE's 1.92 and 1.93 (5b0496e) - the C6000's interrupt routines, .asm and .s inputs, -E -o and
+// --preproc_only, and the two frame orders an interrupt could cut into - merged three-way with this tree's 1.91 to 1.94,
+// no line in conflict. Both lines' 1.92 and 1.93 are kept, each said to be whose.
+#define CXX1_VERSION      "1.95"
 #define CXX1_SEAL_DATE    "04-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.94.dat"
+#define CXX1_SEAL_FILE    "cxx1-1.95.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

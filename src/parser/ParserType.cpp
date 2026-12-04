@@ -2538,6 +2538,13 @@ const Type *Parser::unqualifiedSpecifiers(StorageClass *storage, Qualifiers *qua
             src_.fail(peek().pos, "a namespace is defined at namespace scope, and this one is "
                                   "inside a class or a function");
         if (consume("inline")) { quals->isInline = true; continue; }
+        if (interruptAllowed_ && peek().kind == TokenKind::Ident && interruptWord(peek().text) != 0 &&
+            findTypedef(peek().text) == nullptr &&
+            (peekAt(1).kind == TokenKind::Ident || peekAt(1).kind == TokenKind::Keyword)) {
+            quals->interrupt = interruptWord(peek().text);
+            at_++;
+            continue;
+        }
         if (peek().is("register")) { storageClass(StorageRegister); continue; }
         if (consume("auto")) {
             if (*storage == StorageNone) *storage = StorageAuto;
