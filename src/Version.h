@@ -741,7 +741,13 @@
 // or TI's spelling of the same, --cpp_default, which a project brought from CCS may stand on. The file is then
 // compiled as any .cpp is: nothing of the language changes with the name. The driver only; no pass and no back end
 // is touched, and the code of every program is 1.89's.
-// 1.91 (2026-12-03): the eleven faults 1.90's test cases recorded. Four programs 1.28 compiled and 1.90 refused: a
+// 1.91 in GRIDE (2026-12-02): names in UTF-8, with c90 1.8 and every program of the toolchain beside it (utf8.manifest
+// in toolchain/msbuild, given to all of them by toolchain/Directory.Build.props). A narrow main() had its arguments in
+// the machine's ANSI code page: a source whose name that page cannot hold - an Urdu name on a Western machine - was
+// "cannot open ????.cpp", and a name it could hold was written into a message in that page where every reader of the
+// output expects UTF-8. Nothing of the compiler's source changed; the code of every program is 1.89's.
+//
+// 1.91 here (2026-12-03), apart from GRIDE's: the eleven faults 1.90's test cases recorded. Four programs 1.28 compiled and 1.90 refused: a
 // capture taken for a parameter, so a lambda body could not shadow it; `decltype(nullptr)` read as an initialiser's
 // first token; `auto main() -> int`, its return type checked before the arrow. Six wrong names: a parameter's
 // top-level volatile kept (`_Z1fVPi`), C++20's Tn, an inherited constructor template spelled substituted, a static
@@ -754,9 +760,12 @@
 // 1.93 (2026-12-03): cl names a constructor inherited from a constructor template as the class's own constructor
 // template - `??$?0N@DCT@@QEAA@N@Z` - where 1.92 wrote the plain `??0DCT@@QEAA@N@Z` that clang for this ABI also
 // writes; cl is the Microsoft ABI's authority, and names-vs-cl is what said so.
-#define CXX1_VERSION      "1.93"
-#define CXX1_SEAL_DATE    "03-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.93.dat"
+//
+// 1.94 (2026-12-04): the two 1.91s brought together - GRIDE's (aff0784), which changed this file's history and no
+// source, and this tree's 1.91 to 1.93. The code is 1.93's.
+#define CXX1_VERSION      "1.94"
+#define CXX1_SEAL_DATE    "04-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.94.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"
