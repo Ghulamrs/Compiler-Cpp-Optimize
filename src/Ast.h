@@ -278,6 +278,11 @@ public:
     // called - the stack pointer moves by n rounded up, and the block's address is the value.
     bool isAlloca() const { return alloca_; }
     void setAlloca() { alloca_ = true; }
+    // **TI's asm declaration in a function** (1.96, [dcl.asm]): `asm(" SWBP 0");` - nothing is called; the C6747
+    // backend writes the text as a line of the assembly where the statement stands.
+    bool isAsm() const { return asm_; }
+    const std::string &asmText() const { return asmText_; }
+    void setAsmText(std::string text) { asm_ = true; asmText_ = std::move(text); }
     void accept(Visitor &v) const override { v.visit(*this); }
 private:
     std::string name_;
@@ -290,6 +295,8 @@ private:
     std::vector<int> argSlots_;
     bool hasThis_ = false;
     bool alloca_ = false;
+    bool asm_ = false;
+    std::string asmText_;
 };
 
 class Postfix final : public Expr {
@@ -793,6 +800,8 @@ struct StringLit {
 };
 
 struct Program {
+    // TI's asm declarations at namespace scope (1.96), in the file's order: lines of the assembly, before the code
+    std::vector<std::string> fileAsm;
     std::vector<Function> functions;
     std::vector<Global> globals;
     std::vector<StringLit> strings;
@@ -823,6 +832,9 @@ struct Program {
     bool usesDsoHandle = false;
     // Whether it calls atomic_flag's exchange, which no library defines: the backend writes it into this file.
     bool usesFlagExchange = false;
+    // TI's __cregister (1.94): the control registers the file reads and the ones it writes. The C6747 backend writes
+    // a routine of one MVC for each - __cregister_get_<NAME>, __cregister_set_<NAME> - which the parser calls.
+    std::set<std::string> cregisterGets, cregisterSets;
     // The interlocked operations of <atomic> this file calls - `__cxx1_atomic_cas_4` and the like, fifteen more -
     // which no library defines either: the backend writes each one named here into the file (1.75).
     std::set<std::string> atomicHelpers;

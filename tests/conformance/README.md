@@ -176,6 +176,22 @@ branch is taken out. pb01 is a fault of 1.87 and 1.88 that no program showed unt
 the loop's bound, read by the compare alone, went back to the pipeliner's pool of names and became a copy; it fails
 with the fault put back. The four pass on Windows at `-O0` and `-O2` and on the C6747 at all three levels: 1,135 of
 1,191 valid programs.
+And p195's three at 1.95 (2026-12-07: the user's test of cppparse 6.1.13 as GRIDE's compiler, where cppparse built by
+cpp11 1.94 wrote its symbols from freed storage). cl01 takes `?:` over two lvalues of which one binds directly to a
+reference to the other's type - a class and the same class const, an int and a const int or a volatile int, a
+derived class and its base - and prints which object the result refers to: 1.94 copied the class of less cv into a
+temporary ("ANOTHER" where cl says "first" or "second") and refused the derived class against its base. cl02, a B
+against a const D, and cl03, an A against a D that holds two As, are ill-formed by [expr.cond]/3 (cl: C2446, C2594);
+1.94 copied the first and accepted the second. The three pass on Windows at `-O0` and `-O2` and on the C6747 at all
+three levels; the whole suite on Windows: 1,192 valid programs pass at `-O0` and 1,191 at `-O2`, all 905 ill-formed
+ones refused. The one at `-O2` is q200's b34_placeholders_10, which 1.94 fails the same way: its program, the same
+bytes from both compilers, is held by the machine's antivirus, which refuses even to read the file back.
+And p196's one at 1.96 (2026-12-07: the user's trial of Spectrum Digital's board support library for the EVM-C6747,
+then "Yes, fix them"). ip01 initialises static pointers and a static table of them with integers cast to pointers -
+a device's registers by their address, as the BSL keeps its UARTs - which 1.95 refused as not constant. It passes on
+Windows at `-O0` and `-O2` and on the C6747 at all three levels; the whole suite on Windows: 1,193 valid programs pass
+at `-O0` and 1,192 at `-O2`, all 905 ill-formed ones refused, and q200's b34_placeholders_10 at `-O2` as at 1.95; on
+the C6747 1,137 pass at each level and nothing regressed.
 Beside it, -O0 of the releases before (each counted on the cases the suite held then, so the columns are
 not over one set):
 

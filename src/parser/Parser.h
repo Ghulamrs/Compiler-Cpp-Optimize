@@ -1378,6 +1378,7 @@ private:
         // linker folds - the same treatment a template specialization gets.
         bool isInline = false;
         int interrupt = 0;   // TI's `interrupt` among the specifiers: 1, or 2 for the NMI's (Parser::interruptWord)
+        bool cregister = false;   // TI's `__cregister` among them: the names declared are control registers
         int alignAs = 0;   // `alignas(N)` among the specifiers: the largest, else 0
         bool isThreadLocal = false;   // `thread_local`, [dcl.stc]/4: one object per thread
         // `thread_local` on a target that runs one thread and has no thread storage (tms6747): the one
@@ -1595,6 +1596,19 @@ private:
     static int interruptWord(const std::string &w) {
         return w == "interrupt" || w == "__interrupt" ? 1 : w == "__nmi_interrupt" ? 2 : 0;
     }
+    // **TI's `__cregister`** (1.94; SPRUI04 7.5.3, read on TI's site at the user's word), as c90 1.11 has it: `extern
+    // __cregister volatile unsigned int CSR;` at namespace scope makes CSR the control register of that name. It is
+    // no object - it has no address - so a read of it is a call of __cregister_get_CSR() and a write a call of
+    // __cregister_set_CSR(value), two routines of one MVC each that the C6747 backend writes into the file. A call,
+    // so that the scheduler keeps a write of CSR or IER where the program put it. `cregister` without the
+    // underscores is the word too where more of the declaration follows it, and a name everywhere else.
+    static bool cregisterWord(const std::string &w) { return w == "cregister" || w == "__cregister"; }
+    static bool cregisterName(const std::string &n);          // one of the C6740's control registers
+    std::set<std::string> cregisters_;                        // the registers the file declared
+    std::set<std::string> cregisterGets_, cregisterSets_;     // those it read, those it wrote
+    ExprPtr cregisterRead(const std::string &name);
+    ExprPtr cregisterWrite(const std::string &name, ExprPtr value, std::size_t pos);
+    static bool isCregisterRead(const Expr &e, std::string &name);
     bool interruptAllowed_ = false;
     std::map<std::string, int> interruptFns_;
 
@@ -2431,6 +2445,8 @@ private:
     ExprPtr convert(ExprPtr e, const Type *to, bool allowExplicit = false) const;
     // The base subobject of a glvalue of a derived class, `*(B *)&d` - a base's offset carried.
     ExprPtr baseSubobject(ExprPtr e, const Type *base) const;
+    // How many subobjects of class base a derived holds (a virtual base counts once): more than one is ambiguous.
+    int baseSubobjectCount(const Type *derived, const Type *base) const;
     // [conv.mem]: a pointer to a member of B becomes one to a member of D, D
     // derived from B; the base's offset, or -1 where that is not the case.
     int memberPointerToDerived(const Type *from, const Type *to) const;
@@ -3360,6 +3376,10 @@ private:
     void resolveGotos();
 
     bool staticAssertion();
+    // **The asm declaration** (1.96, [dcl.asm]): `asm("text");`, and TI's `__asm`, `__asm__`. Its meaning is the
+    // implementation's: here, as cl6x's, the text is a line of the assembly, for the C6747 alone.
+    bool asmDeclarationAhead() const;
+    std::string asmDeclaration();
     // `V<N>` naming the class whose body is being read: steps to the `(` after it when it does.
     bool atOwnTemplateId(const std::string &tag, const std::string &local);
     bool ownArgsThenParen() const;

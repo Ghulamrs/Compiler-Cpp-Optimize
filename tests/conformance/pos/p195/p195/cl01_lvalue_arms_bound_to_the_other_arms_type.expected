@@ -1,0 +1,16 @@
+S : const S        -> second
+const S : S        -> second
+int : const int    -> second
+int : volatile int -> second
+D : B              -> second, b 7
+B : const D        -> second, b 7
+  copy made
+by value: v 1
+S : const S        -> first
+const S : S        -> first
+int : const int    -> first
+int : volatile int -> first
+D : B              -> first, b 7
+B : const D        -> first, b 7
+  copy made
+by value: v 1

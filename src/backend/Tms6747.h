@@ -31,6 +31,7 @@ public:
     bool realignsFrame() const override { return false; }   // no `AND B15` prologue is built for the C6000
 
     bool loadsUnaligned() const override { return false; }   // LDW faults; no LDNW is emitted
+    bool takesAsmText() const override { return true; }
     bool hasThreadStorage() const override { return false; }   // cl6x 8.2.2 refuses `thread_local`, measured 2026-10-20
     bool microsoftNames() const override { return false; }
     const char *name() const override { return "tms6747"; }

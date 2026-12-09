@@ -640,6 +640,11 @@ ExprPtr Parser::shiftOf(BinOp op, ExprPtr lhs, ExprPtr rhs, std::size_t pos) {
 }
 
 void Parser::requireAssignable(const Expr &e, std::size_t pos, const char *what) {
+    {
+        std::string creg;
+        if (isCregisterRead(e, creg))
+            src_.fail(pos, "'" + creg + "' is a control register: write it with = or with an operator and =, as in " + creg + " |= 1 - ++ and -- are not for it");
+    }
     if (!isLvalue(e))
         src_.fail(pos, std::string(what) + " is not something that can be assigned to");
     if (e.type()->isArray())
@@ -1047,14 +1052,34 @@ ExprPtr Parser::conditional() {
         }
     }
 
-    // **[expr.cond]/3: two lvalues of one type but for const** (`c ? x : cx`):
-    // the plain one converts to a reference to the const one, so the result
-    // is a const lvalue and its decltype `const int &`.
-    if (ta != tb && ta->unqualified() == tb->unqualified() && !ta->isStructOrUnion() &&
-        ta->isConst() != tb->isConst() && isLvalue(*a) && isLvalue(*b)) {
-        const Type *constOne = ta->isConst() ? ta : tb;
-        if (ta->isConst()) b->setType(constOne); else a->setType(constOne);
-        ta = tb = constOne;
+    // **[expr.cond]/3: two lvalues, one of which binds directly to a reference to the other's type** -
+    // the same type with less cv (`c ? x : cx`), or a class derived from the other's with no more cv
+    // (`c ? derived : base`). That arm converts to an lvalue of the other's type and /4 makes the `?:` an
+    // lvalue of it: no copy. 1.94 and before did it for a scalar and const alone; a class went to the
+    // prvalue path below, which copies, and `const S &r = c ? s : cs;` bound a temporary destroyed at
+    // the end of the full-expression (cppparse's back end, built by cpp11, wrote names from freed storage),
+    // and `c ? derived : base` was refused.
+    if (ta != tb && !ta->isVoid() && !tb->isVoid() && isLvalue(*a) && isLvalue(*b)) {
+        auto bindsTo = [&](const Type *from, const Type *to) {
+            if ((from->isConst() && !to->isConst()) || (from->isVolatile() && !to->isVolatile())) return false;
+            const Type *uf = from->unqualified(), *ut = to->unqualified();
+            if (uf == ut) return true;
+            if (!uf->isStructOrUnion() || !ut->isStructOrUnion() || accessibleBaseOffset(uf, ut) < 0) return false;
+            if (baseSubobjectCount(uf, ut) > 1)
+                src_.fail(pos, "the arms of '?:' are '" + ta->describe() + "' and '" + tb->describe() + "', and '" +
+                               ut->describe() + "' is an ambiguous base of '" + uf->describe() +
+                               "' - it holds more than one, and the arm names none of them in particular ([expr.cond]/3)");
+            return true;
+        };
+        const bool aToB = bindsTo(ta, tb), bToA = bindsTo(tb, ta);
+        if (aToB != bToA) {
+            const Type *target = aToB ? tb : ta;
+            ExprPtr &moved = aToB ? a : b;
+            if (moved->type()->unqualified() != target->unqualified()) moved = baseSubobject(std::move(moved), target);
+            moved->setType(target);
+            ta = a->type();
+            tb = b->type();
+        }
     }
 
     // **[expr.cond]/4: both arms glvalues of one type, and the `?:` is one
@@ -1093,10 +1118,24 @@ ExprPtr Parser::conditional() {
         if (pa == pb) {
             want = pa;  // one class, two cv: a prvalue, no constness
         } else {
-            const bool aToB = pb->isStructOrUnion() &&
-                              convertingConstructor(pb, *a) != nullptr;
-            const bool bToA = pa->isStructOrUnion() &&
-                              convertingConstructor(pa, *b) != nullptr;
+            // [expr.cond]/3.3.1: two classes of which one is a base of the other - the derived converts to the
+            // base where the base's cv is at least the derived's, and nothing else is tried: `c ? b : cd` for
+            // a B and a const D is ill-formed (cl: C2446), where 1.94 copied cd into a B
+            const bool related = pa->isStructOrUnion() && pb->isStructOrUnion() &&
+                                 (accessibleBaseOffset(pa, pb) > -1 || accessibleBaseOffset(pb, pa) > -1);
+            auto toBase = [&](const Type *from, const Type *to) {
+                if (accessibleBaseOffset(from->unqualified(), to->unqualified()) > -1 &&
+                    baseSubobjectCount(from->unqualified(), to->unqualified()) > 1)
+                    src_.fail(pos, "the arms of '?:' are '" + ta->describe() + "' and '" + tb->describe() + "', and '" +
+                                   to->unqualified()->describe() + "' is an ambiguous base of '" +
+                                   from->unqualified()->describe() + "' ([expr.cond]/3)");
+                return accessibleBaseOffset(from->unqualified(), to->unqualified()) > -1 &&
+                       !(from->isConst() && !to->isConst()) && !(from->isVolatile() && !to->isVolatile());
+            };
+            const bool aToB = related ? toBase(ta, tb)
+                                      : pb->isStructOrUnion() && convertingConstructor(pb, *a) != nullptr;
+            const bool bToA = related ? toBase(tb, ta)
+                                      : pa->isStructOrUnion() && convertingConstructor(pa, *b) != nullptr;
             if (aToB && !bToA) want = pb;
             else if (bToA && !aToB) want = pa;
             else
@@ -1184,6 +1223,27 @@ ExprPtr Parser::assign() {
     // [expr.ass]/1: a throw-expression is an assignment-expression (1.27).
     if (peek().is("throw")) return throwExpression();
     ExprPtr n = conditional();
+    {
+        // a control register on the left: CSR |= 1 is the read, the operation and the write; IER = 0x12 the write alone
+        static const struct { const char *tok; BinOp op; } kOps[] = {
+            { "+=", BinOp::Add }, { "-=", BinOp::Sub }, { "*=", BinOp::Mul }, { "/=", BinOp::Div }, { "%=", BinOp::Mod },
+            { "&=", BinOp::BitAnd }, { "|=", BinOp::BitOr }, { "^=", BinOp::BitXor }, { "<<=", BinOp::Shl }, { ">>=", BinOp::Shr } };
+        std::string creg;
+        if (isCregisterRead(*n, creg)) {
+            for (const auto &c : kOps) {
+                if (!peek().is(c.tok)) continue;
+                std::size_t pos = peek().pos; at_++;
+                ExprPtr value = decay(assign());
+                ExprPtr combined = (c.op == BinOp::Shl || c.op == BinOp::Shr) ? shiftOf(c.op, std::move(n), std::move(value), pos)
+                                                                              : arithmetic(c.op, std::move(n), std::move(value), pos);
+                return cregisterWrite(creg, std::move(combined), pos);
+            }
+            if (peek().is("=")) {
+                std::size_t pos = peek().pos; at_++;
+                return cregisterWrite(creg, decay(assign()), pos);
+            }
+        }
+    }
     static const char *const kAssigning[] = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=" };
     for (const char *op : kAssigning)
         if (peek().is(op)) {

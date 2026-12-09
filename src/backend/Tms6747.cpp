@@ -1836,6 +1836,8 @@ void Tms6747::genAlloca(const Call &n) {
 // above the reserved word at *B15, B3 built by hand, B + NOP 5, result in A4.
 // A variadic callee takes its last named argument onward on the stack.
 void Tms6747::visit(const Call &n) {
+    // [dcl.asm] (1.96): the text, a line of the assembly where the declaration stands, as cl6x writes it
+    if (n.isAsm()) { out_ << n.asmText() << "\n"; return; }
     VolatileScope volatileScope(*this, n);
     if (n.isAlloca()) { genAlloca(n); return; }
     const std::vector<ExprPtr> &args = n.args();
@@ -1973,6 +1975,7 @@ const Function *Tms6747::inlineTarget(const Call &n) const {
     if (fn.isNoexcept() || !fn.exceptionSpec().empty()) return decline("inline-callee-noexcept");
     // A callee that touches a volatile lvalue is called: its body is never scheduled into the caller's.
     if (touchesVolatile(fn.body())) return decline("inline-callee-volatile");
+    if (holdsAsm(fn.body())) return decline("inline-callee-asm");
     if (inliner_->size(fn) > (inliner_->leaf(fn) ? kLeafMember : kSmallMember)) return decline("inline-callee-not-small");
     if (fn.params().size() > static_cast<std::size_t>(abi_.intCount)) return decline("inline-site-stack-arguments");
     for (const Param &p : fn.params())
@@ -2492,6 +2495,9 @@ void Tms6747::emitFunction(const Function &fn) {
     // function was written as at -O0, the whole of it; it still is where the scheduler reports a marked access lost,
     // which no pass should cause, and where CPP11_VOLATILE_O0 asks for the old way.
     const int fileLevel = optimize_;
+    // An asm declaration (1.96): its line is written where it stands and read by no pass, so the function is written
+    // as at -O0 - the scheduler would move what it cannot see around it. optimize_ is the file's again at the end.
+    if (optimize_ > 0 && holdsAsm(fn.body())) { optimize_ = 0; opt::noteDecline("asm-no-scheduler", fn.symbol()); }
     fnVolatile_ = optimize_ > 0 && touchesVolatile(fn.body());
     volatileDepth_ = 0;
     if (fnVolatile_ && (volatileAsO0_ || std::getenv("CPP11_VOLATILE_O0") != nullptr)) {
@@ -2670,6 +2676,8 @@ void Tms6747::emitFunction(const Function &fn) {
 }
 
 void Tms6747::run(const Program &program) {
+    // [dcl.asm] at namespace scope (1.96): the lines, in the file's order, before the data and the code
+    for (const std::string &line : program.fileAsm) file_ += line + "\n";
     for (const Function &fn : program.functions) bodies_[fn.symbol()] = &fn;
     if (inliner_) inliner_->summarize(program);
     emitData(program);
@@ -2678,6 +2686,13 @@ void Tms6747::run(const Program &program) {
     for (const Function &fn : program.functions) emitFunction(fn);
     // atomic_flag's exchange, private to the file. One CPU, and no interrupt is taken in a branch's delay slots:
     // the load and the store sit in them. The byte lands in A5 for the last slot.
+    // TI's __cregister (1.94): the control registers the file reads and writes, a routine of one MVC for each - as
+    // c90 writes them. A read lands in B4 and is in A4 when the branch is taken; a write is done in the branch's
+    // delay slots, and A4, the value written, is the routine's value too.
+    for (const std::string &r : program.cregisterGets)
+        file_ += "\t.text\n__cregister_get_" + r + ":\n\tMVC\t" + r + ", B4\n\tB\tB3\n\tMV\tB4, A4\n\tNOP\t4\n";
+    for (const std::string &r : program.cregisterSets)
+        file_ += "\t.text\n__cregister_set_" + r + ":\n\tMV\tA4, B4\n\tB\tB3\n\tMVC\tB4, " + r + "\n\tNOP\t4\n";
     if (program.usesFlagExchange)
         file_ += "\t.text\n__cxx1_flag_exchange:\n\tLDBU\t*A4, A5\n||\tB\tB3\n\tSTB\tB4, *A4\n\tNOP\t3\n\tMV\tA5, A4\n";
     emitTypes();

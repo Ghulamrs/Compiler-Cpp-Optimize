@@ -2093,3 +2093,7 @@ p187	p187	hp01_pointer_held_through_a_pipelined_cascade	pass	pass
 p187	p187	sb01_bases_stepped_under_names_of_their_own	pass	pass
 p187	p187	ap01_pointers_told_apart_before_a_pipelined_loop	pass	pass
 p187	p187	pb01_loop_bound_kept_when_the_pipeliner_runs_short_of_registers	pass	pass
+p195	p195	cl01_lvalue_arms_bound_to_the_other_arms_type	pass	pass
+p195	p195neg	cl02_a_base_against_a_more_qualified_derived	refused	refused
+p195	p195neg	cl03_an_ambiguous_base_arm	refused	refused
+p196	p196	ip01_an_integer_cast_to_a_pointer_in_a_static_initialiser	pass	pass

@@ -2931,7 +2931,51 @@ ExprPtr Parser::localRef(const std::string &name) {
     return nullptr;
 }
 
+static const char *const kControlRegisters[] = { "AMR", "CSR", "IER", "IFR", "ISR", "ICR", "ISTP", "IRP", "NRP", "TSCL", "TSCH", "ILC",
+    "RILC", "REP", "DNUM", "SSR", "GPLYA", "GPLYB", "GFPGFR", "TSR", "ITSR", "NTSR", "ECR", "EFR", "IERR", "PCE1", "FADCR", "FAUCR", "FMCR" };
+bool Parser::cregisterName(const std::string &n) {
+    for (const char *k : kControlRegisters) if (n == k) return true;
+    return false;
+}
+
+// A read of a control register: the value __cregister_get_<NAME>() returns. Where the name stands just before an
+// `=` it is only being written, and a register that cannot be read - ISR, ICR and ECR set and clear flags - is let
+// stand for assign() to turn into the write; read anywhere else, such a register is refused here.
+ExprPtr Parser::cregisterRead(const std::string &name) {
+    const bool target = peek().is("=");
+    if (!target) {
+        if (name == "ISR" || name == "ICR" || name == "ECR")
+            src_.fail(tokens_[at_ > 0 ? at_ - 1 : 0].pos, "'" + name + "' is written only - it sets or clears flags, and " +
+                      (name == "ECR" ? "EFR" : "IFR") + " is where they are read");
+        cregisterGets_.insert(name);
+    }
+    ExprPtr n(new Call("__cregister_get_" + name, nullptr, std::vector<ExprPtr>(), false));
+    n->setType(types_.get(Kind::UInt));
+    return n;
+}
+bool Parser::isCregisterRead(const Expr &e, std::string &name) {
+    const Call *c = dynamic_cast<const Call *>(&e);
+    if (c == nullptr || c->callee() != nullptr || !c->args().empty() || c->name().compare(0, 16, "__cregister_get_") != 0) return false;
+    name = c->name().substr(16);
+    return true;
+}
+// A write: __cregister_set_<NAME>(value), whose value is the value written.
+ExprPtr Parser::cregisterWrite(const std::string &name, ExprPtr value, std::size_t pos) {
+    if (name == "IFR" || name == "TSCH" || name == "PCE1" || name == "DNUM" || name == "EFR")
+        src_.fail(pos, "'" + name + "' is read only" + (name == "IFR" ? ": write ISR to set an interrupt's flag and ICR to clear one"
+                       : name == "EFR" ? ": write ECR to clear an exception's flag" : std::string()));
+    const Type *to = types_.get(Kind::UInt);
+    checkAssignable(*value, to, pos, "the control register");
+    std::vector<ExprPtr> args;
+    args.push_back(convert(std::move(value), to));
+    cregisterSets_.insert(name);
+    ExprPtr n(new Call("__cregister_set_" + name, nullptr, std::move(args), false));
+    n->setType(to);
+    return n;
+}
+
 ExprPtr Parser::globalRef(const std::string &name) {
+    if (cregisters_.count(name) != 0) return cregisterRead(name);
     if (const GlobalSym *g = findGlobal(name)) {
         Var *v = Var::global(name);
         v->setSymbol(g->symbol);
@@ -3748,6 +3792,11 @@ ExprPtr Parser::unary() {
         if (dynamic_cast<const Conditional *>(v.get()) != nullptr)
             src_.fail(pos, "'?:' is not an lvalue, and its address cannot be "
                            "taken - assign it to something first");
+        {
+            std::string creg;
+            if (isCregisterRead(*v, creg))
+                src_.fail(pos, "'" + creg + "' is a control register: it is in the CPU, not in memory, and has no address");
+        }
         if (dynamic_cast<const Call *>(v.get()) != nullptr)
             src_.fail(pos, "a call is not an lvalue, and its address cannot be "
                            "taken - assign it to something first");

@@ -522,6 +522,8 @@ static int baseSubobjects(const Type *derived, const Type *base) {
     return plain + (shared ? 1 : 0);
 }
 
+int Parser::baseSubobjectCount(const Type *derived, const Type *base) const { return baseSubobjects(derived, base); }
+
 static int anyBaseOffset(const Type *derived, const Type *base) {
     if (derived == nullptr || base == nullptr) return -1;
     const Type *d = derived->unqualified();

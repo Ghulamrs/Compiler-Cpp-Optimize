@@ -81,10 +81,46 @@ bool Parser::passedOverUnspelled() {
     return true;
 }
 
+// **The asm declaration** (1.96, [dcl.asm]): `asm ( string-literal ) ;` - TI's `__asm` and `__asm__` the same - whose
+// meaning [dcl.asm]/1 leaves to the implementation. cl6x's is this compiler's: the text, adjacent literals joined, is
+// a line of the assembly where the declaration stands, a line of the function's code in a function and a line before
+// the code at namespace scope. `__asm` and `__asm__` are names to ISO C++, and only with `(` and a literal after them
+// are they the word.
+bool Parser::asmDeclarationAhead() const {
+    const Token &t = peek();
+    const bool word = (t.kind == TokenKind::Keyword && t.text == "asm") ||
+                      (t.kind == TokenKind::Ident && (t.text == "__asm" || t.text == "__asm__"));
+    return word && peekAt(1).is("(") && peekAt(2).kind == TokenKind::Str;
+}
+
+std::string Parser::asmDeclaration() {
+    const std::size_t pos = peek().pos;
+    const std::string word = peek().text;
+    if (!target_.takesAsmText())
+        src_.fail(pos, "'" + word + "(\"...\")' writes a line of assembly, which cpp11 does for the C6747 (-arch "
+                       "tms6747) alone, as TI's compiler does - write this in an assembly file of the project");
+    at_ += 2;
+    std::string text;
+    while (peek().kind == TokenKind::Str) {
+        if (peek().wide || (peek().prefix != 0 && peek().prefix != '8'))
+            src_.fail(peek().pos, "the text of an asm declaration is an ordinary string literal, not a wide one");
+        text += peek().text;
+        at_++;
+    }
+    expect(")");
+    expect(";");
+    if (text.find('\0') != std::string::npos) src_.fail(pos, "the text of an asm declaration holds a character 0");
+    return text;
+}
+
 void Parser::topLevel(Program &program) {
     const ReadingAt reading(this, &declAt_);
     if (consume(";")) return;     // [dcl.dcl]: an empty-declaration
     if (passedOverUnspelled()) return;
+    if (asmDeclarationAhead()) {  // [dcl.asm], at namespace scope (1.96)
+        program.fileAsm.push_back(asmDeclaration());
+        return;
+    }
     noreturnAt_ = 0;
     // `namespace N { ... }` - a scope that qualifies what is declared in it, and nothing else.
     // Everything inside is read by this same function, so a namespace nests, may be reopened,
@@ -267,6 +303,28 @@ void Parser::topLevel(Program &program) {
     interruptAllowed_ = true;
     const Type *base = specifiers(&sc, &quals);
     interruptAllowed_ = false;
+    if (quals.cregister) {
+        // extern __cregister volatile unsigned int CSR, IER; - each name a control register, and no object made
+        if (std::strcmp(target_.name(), "tms6747") != 0)
+            src_.fail(scPos, "'__cregister' names a control register of the TMS320C6000, and this code is for another machine");
+        if (sc == StorageTypedef || sc == StorageStatic || quals.interrupt != 0)
+            src_.fail(scPos, "a control register is declared 'extern __cregister volatile unsigned int NAME;' and no other way");
+        do {
+            Declared d = declarator(base);
+            if (d.type->isFunction() || d.paramsAt != 0 || peek().is("("))
+                src_.fail(d.pos, "'__cregister' is for a control register, and '" + d.name + "' is a function");
+            if (!cregisterName(d.name))
+                src_.fail(d.pos, "'" + d.name + "' is no control register of the C6747 - they are AMR, CSR, IER, IFR, ISR, ICR, ISTP, IRP, "
+                                 "NRP, TSCL, TSCH, ILC, RILC, REP, DNUM, SSR, GPLYA, GPLYB, GFPGFR, TSR, ITSR, NTSR, ECR, EFR, IERR, PCE1, "
+                                 "FADCR, FAUCR and FMCR");
+            if (!(d.type->isPointer() || (d.type->isInteger() && d.type->size(target_) == 4)))
+                src_.fail(d.pos, "a control register is 32 bits: declare '" + d.name + "' unsigned int");
+            if (peek().is("=")) src_.fail(peek().pos, "a control register is not given a value where it is declared - assign to it in a function");
+            cregisters_.insert(d.name);
+        } while (consume(","));
+        expect(";");
+        return;
+    }
     // `void interrupt isr()`: TI takes the word between the type and the name as well
     if (peek().kind == TokenKind::Ident && interruptWord(peek().text) != 0 && peekAt(1).kind == TokenKind::Ident) {
         quals.interrupt = interruptWord(peek().text);
@@ -2564,6 +2622,8 @@ Program Parser::parse() {
         if (a != frameAligns_.end()) f.setFrameAlign(a->second);
     }
     pruneUnusedInline(program);
+    program.cregisterGets = cregisterGets_;
+    program.cregisterSets = cregisterSets_;
     return program;
 }
 

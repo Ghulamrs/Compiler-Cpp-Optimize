@@ -1077,6 +1077,25 @@ void Parser::flattenScalar(const Type *type, Init &in, int base,
             out.push_back(GlobalPiece{ base, type->size(target_), off, sym });
             return;
         }
+        // **An integer constant cast to a pointer** (1.96): `(UART_REGS *)0x01C42000`, a device's registers by their
+        // address. Not a constant expression to [expr.const], but a value known here, so the object is initialised
+        // statically, as [basic.start.init]/3 lets an implementation do and as every compiler for a device does; 1.95
+        // refused it. The casts between pointers it went through are kept.
+        const Expr *inner = value.get();
+        while (const Cast *c = dynamic_cast<const Cast *>(inner)) {
+            if (!c->value().type()->isPointer()) {
+                long long a;
+                if (c->type()->isPointer() && c->value().type()->isInteger() && fold(c->value(), &a, in.pos)) {
+                    const int width = type->size(target_);
+                    if (width < 8) a = static_cast<long long>(static_cast<unsigned long long>(a) &
+                                                              ((1ULL << (8 * width)) - 1));
+                    out.push_back(GlobalPiece{ base, width, a, std::string() });
+                    return;
+                }
+                break;
+            }
+            inner = &c->value();
+        }
     }
 
     long long v;

@@ -16,6 +16,9 @@ bool touchesVolatile(const Node &n);
 // in place. And whether it catches anything: a catch resumes with the stack pointer at the frame's floor.
 bool callsAlloca(const Node &n);
 bool catchesHere(const Node &n);
+// Whether a body holds an asm declaration (Call::isAsm, 1.96): a line of assembly no pass reads, so the function is
+// written as at -O0 and is never walked in place in a caller's.
+bool holdsAsm(const Node &n);
 
 class Walker : public CodeGen {
 public:

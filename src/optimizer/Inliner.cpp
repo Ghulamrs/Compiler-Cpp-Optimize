@@ -27,6 +27,7 @@ public:
     void visit(const Call &n) override {
         ++nodes;
         if (n.isAlloca()) { stackBlocks = true; for (const ExprPtr &a : n.args()) a->accept(*this); return; }
+        if (n.isAsm()) return;                      // an asm declaration (1.96) calls nothing
         calls.push_back(std::make_pair(&n, depth_));
         if (n.callee() != nullptr) n.callee()->accept(*this);
         for (const ExprPtr &a : n.args()) a->accept(*this);

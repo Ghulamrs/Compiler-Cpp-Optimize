@@ -1,0 +1,4 @@
+uart0 1c42000
+uart1 1d0c000
+uart2 1d0d000
+none 1, top 8001fffc

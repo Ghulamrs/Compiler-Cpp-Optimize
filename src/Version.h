@@ -789,15 +789,53 @@
 // frame access keeps its place against a move of B15 (C6xSched.cpp). The code of a function is otherwise 1.91's: 39
 // runs of the examples at -O0, -O1 and -O2 print what 1.91's builds print.
 //
-// 1.94 (2026-12-04): the two 1.91s brought together - GRIDE's (aff0784), which changed this file's history and no
+// 1.94 here (2026-12-04): the two 1.91s brought together - GRIDE's (aff0784), which changed this file's history and no
 // source, and this tree's 1.91 to 1.93. The code is 1.93's.
 //
-// 1.95 (2026-12-04): GRIDE's 1.92 and 1.93 (5b0496e) - the C6000's interrupt routines, .asm and .s inputs, -E -o and
+// 1.95 here (2026-12-04): GRIDE's 1.92 and 1.93 (5b0496e) - the C6000's interrupt routines, .asm and .s inputs, -E -o and
 // --preproc_only, and the two frame orders an interrupt could cut into - merged three-way with this tree's 1.91 to 1.94,
 // no line in conflict. Both lines' 1.92 and 1.93 are kept, each said to be whose.
-#define CXX1_VERSION      "1.95"
-#define CXX1_SEAL_DATE    "04-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.95.dat"
+//
+// 1.94 in GRIDE (2026-12-04): TI's `__cregister`, with c90 1.11 and asm6x 1.6 beside it (the user's review of what CCS 7.4's
+// headers ask of a compiler, TI's own account of it read on its site - SPRUI04 7.5.3 - and "Yes, cregister").
+// `extern __cregister volatile unsigned int CSR;` at namespace scope makes CSR the control register of that name;
+// `cregister` without the underscores is the word too where more of the declaration follows it. A control register is
+// no object: a read of one is a call of __cregister_get_<NAME>() and a write a call of __cregister_set_<NAME>(value),
+// routines of one MVC each that the C6747 backend writes into the file for the registers it uses - a call, so that
+// the scheduler, which reorders what it can, keeps a write of CSR or IER where the program put it. A write of a
+// read-only register (IFR, TSCH, PCE1, DNUM, EFR), a read of a write-only one (ISR, ICR, ECR) and the address of any
+// are errors here; cl6x leaves the first two to its assembler. include\c\c6x.h declares the 29 registers of the C6740
+// as TI's header of that name does - the intrinsics and their types are not in it. Nothing else of the compiler is
+// touched: the examples at -O0, -O1 and -O2 print what 1.93's builds print.
+//
+// 1.95 in GRIDE (2026-12-07): [expr.cond]/3 for two lvalue arms of which one binds directly to a reference to the other's
+// type (the user's test of cppparse as GRIDE's compiler, then "Yes, fix it"). 1.94 did it for a scalar arm and
+// const alone: a class arm of less cv went to the prvalue path, which copies, so `const S &r = c ? s : cs;` bound a
+// temporary that the end of the full-expression destroyed - cppparse 6.1.13 built by cpp11 wrote its symbols from
+// freed storage (`X86Function fn(*this, any ? folded : f, stats)`, f a const IrFunction &) - and `c ? derived : base`
+// was refused. Now the arm of less cv, volatile as well as const, or of a derived class converts to an lvalue of
+// the other's type, and /4 makes the ?: that lvalue. And /3.3.1: of two classes one of which is a base of the other,
+// only the derived converts, to the base, where the base's cv is at least its own - `c ? b : cd` for a B and a
+// const D is refused, where 1.94 copied cd into a B through B's copy constructor (cl: C2446).
+//
+// 1.96 in GRIDE (2026-12-07): what Spectrum Digital's board support library for the C6747 EVM asked of it (the user's "Yes,
+// fix them"). The asm declaration, [dcl.asm] - `asm(" SWBP 0");`, and TI's `__asm` and `__asm__` - which 1.95
+// called not supported: its meaning is the implementation's, and here it is cl6x's, the text a line of the assembly
+// where it stands, in a function or at namespace scope, for the C6747 alone (another target refuses it). A function
+// holding one is written as at -O0 and is not inlined: no pass reads the line. And an integer constant cast to a
+// pointer as a static object's initialiser - `{ (UART_REGS *)0x01C42000 }`, a device's registers by their address -
+// which 1.95 refused as "not an integer constant expression": not a constant expression to [expr.const], but its
+// value is known here, so the object is initialised statically, as [basic.start.init]/3 allows and as every compiler
+// for a device does. The memory map the driver writes for its own link names .c6xabi.exidx and .c6xabi.extab, which
+// lnk6x 1.6 says of when a command file leaves them out. Conformance set p196.
+//
+// 1.97 (2026-12-09): GRIDE's 1.94 to 1.96 (b314097) - TI's __cregister, ?: over two lvalue arms of different cv or
+// class, the asm declaration and a constant pointer as a static initialiser - merged three-way with this tree's
+// 1.95, no line in conflict. The base, GRIDE's 1.93, was rebuilt from c7021698 and fb195dff and checked against
+// b314097 file by file. Both lines' 1.94 and 1.95 are kept, each said to be whose.
+#define CXX1_VERSION      "1.97"
+#define CXX1_SEAL_DATE    "09-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.97.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

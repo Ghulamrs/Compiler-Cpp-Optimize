@@ -2757,6 +2757,15 @@ void Parser::blockUsingDeclaration() {
 StmtPtr Parser::statementBody() {
     // A static_assert declares nothing, so the statement it becomes is empty.
     if (staticAssertion()) return declarativeStatement();
+    // [dcl.asm] in a function (1.96): a call that calls nothing, whose text the C6747 backend writes where it stands
+    if (asmDeclarationAhead()) {
+        std::string text = asmDeclaration();
+        Call *call = new Call("asm", nullptr, std::vector<ExprPtr>(), false);
+        call->setAsmText(std::move(text));
+        ExprPtr e(call);
+        e->setType(types_.get(Kind::Void));
+        return StmtPtr(new ExprStmt(std::move(e)));
+    }
     if (attributedDeclarationAhead()) return declaration();
 
     // **`using namespace N;` inside a block**, the same directive as the one at file

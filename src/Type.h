@@ -740,6 +740,8 @@ public:
     // registers a thread_local's destructor: Itanium's __cxa_thread_atexit, dyld's _tlv_atexit,
     // the Microsoft CRT's __tlregdtor (a helper of no arguments, as atexit takes).
     virtual bool hasThreadStorage() const { return true; }
+    // TI's asm declaration (1.96): written into the assembly as it stands, which this compiler does for the C6747 alone
+    virtual bool takesAsmText() const { return false; }
     virtual const char *threadAtexit() const { return "__cxa_thread_atexit"; }
     // Whether a word may sit at any address: the hosts' loads do, the C6000's LDW faults.
     virtual bool loadsUnaligned() const { return true; }

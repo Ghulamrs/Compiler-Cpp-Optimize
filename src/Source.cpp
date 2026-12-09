@@ -145,8 +145,8 @@ static std::string tiExtensionNote(const std::string &text, std::size_t pos) {
             return "'" + w + "' is TI's word for an interrupt service routine: it goes before a function at namespace "
                    "scope that returns void and takes nothing - interrupt void isr() - and nowhere else";
         if (w == "cregister")
-            return "'cregister' is a keyword of TI's C6000 compiler (a control register: TSCL, IER, CSR), which GRIDE's "
-                   "compilers do not have - read and write control registers in assembly";
+            return "'cregister' is TI's word for a control register: it goes in a declaration at namespace scope - extern "
+                   "cregister volatile unsigned int CSR; - and nowhere else";
         if (w == "restrict" || w == "__restrict")
             return "'" + w + "' is C99's and TI's, not C90's or C++11's - leave it out: it only promises the compiler "
                    "that two pointers do not alias";

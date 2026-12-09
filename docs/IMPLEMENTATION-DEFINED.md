@@ -72,8 +72,10 @@ before the first one set, and `get_terminate` one until then - the default handl
   targets, where no interrupt comes.
 - **TI's macros** on tms6747: since 1.85 `_TMS320C6X`, `_TMS320C6740`, `__TI_EABI__` and `__little_endian__` are
   defined, as TI's cl6x defines them, beside `__TMS320C6X__`, `__TMS320C6740__`, `__C6X__` and `__LITTLE_ENDIAN__`.
-  TI's keywords (`interrupt`, `cregister`, `restrict`, `near`, `far`) and intrinsics (`_sadd`, `_mpy2`, ...) are not
-  supported; an error that lands on one says it is TI's and what to write instead.
+  Of TI's keywords `interrupt` is taken since 1.93 and `__cregister` (`cregister`) since 1.94: `extern __cregister
+  volatile unsigned int CSR;` at namespace scope makes `CSR` the control register of that name, read and written by
+  name, with no address; `<c6x.h>` declares the 29 of the C6740. `restrict`, `near`, `far` and the intrinsics
+  (`_sadd`, `_mpy2`, ...) are not supported; an error that lands on one says it is TI's and what to write instead.
 - **Extended alignments** ([basic.align]/3): every power of two to 8192 is supported for objects of static
   storage duration, members and `new`; for an object of automatic storage duration on x86_64-windows,
   x86_64-linux and arm64-darwin, whose frames are realigned, and not on tms6747, where it is refused as

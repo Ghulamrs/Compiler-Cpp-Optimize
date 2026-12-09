@@ -950,6 +950,8 @@ static const char *const kTiLinkCommands =
     "    .stack       > RAM\n"
     "    .sysmem      > RAM\n"
     "    .vm6747.eh   > RAM\n"
+    "    .c6xabi.exidx > RAM\n"
+    "    .c6xabi.extab > RAM\n"
     "}\n";
 
 static bool fileExists(const std::string &path) {

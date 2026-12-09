@@ -59,6 +59,8 @@ SECTIONS
     .stack       > RAM
     .sysmem      > RAM
     .vm6747.eh   > RAM
+    .c6xabi.exidx > RAM
+    .c6xabi.extab > RAM
 }
 "@)
 
