@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 1.97, sealed 09-12-2026
+Release seal, version 1.98, sealed 10-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 228 files, seal C6D1E115
+CRC32  size  file - 228 files, seal F0F2E13D
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -141,7 +141,7 @@ EEFD6CD6      3649  src/Operator.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-3B00189F     82419  src/Version.h
+48413418     82752  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
@@ -150,7 +150,7 @@ C93B1C19     14069  src/backend/CodeView.cpp
 FB874AF5      2333  src/backend/CodeView.h
 703DCA48      9821  src/backend/CodeViewTypes.cpp
 3AD9C10E      2038  src/backend/CodeViewTypes.h
-7EC9E7AF     16317  src/backend/Dwarf.cpp
+277BCDF6     17188  src/backend/Dwarf.cpp
 DEE419EB      1870  src/backend/Dwarf.h
 7F6C5C30     71656  src/backend/Masm.cpp
 0D012092     10014  src/backend/Masm.h
@@ -232,4 +232,4 @@ F6B993D5     31474  src/parser/ParserTraits.cpp
 3CD2AD19    207417  src/parser/ParserType.cpp
 F231CBCA     39321  src/parser/ParserVtable.cpp
 ------------------------------------------------------------------
-Sealed on 09-12-2026
+Sealed on 10-12-2026

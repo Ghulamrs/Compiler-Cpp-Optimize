@@ -833,9 +833,13 @@
 // class, the asm declaration and a constant pointer as a static initialiser - merged three-way with this tree's
 // 1.95, no line in conflict. The base, GRIDE's 1.93, was rebuilt from c7021698 and fb195dff and checked against
 // b314097 file by file. Both lines' 1.94 and 1.95 are kept, each said to be whose.
-#define CXX1_VERSION      "1.97"
-#define CXX1_SEAL_DATE    "09-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.97.dat"
+//
+// 1.98 (2026-12-10): -g writes a reference as DW_TAG_reference_type or DW_TAG_rvalue_reference_type, a pointer's size
+// over its referent - it had been a base type the referent's size, and past 255 bytes a .byte clang's assembler refuses
+// (GNU as only warns). run.sh asks it of a 600-byte referent's .s as well as its object.
+#define CXX1_VERSION      "1.98"
+#define CXX1_SEAL_DATE    "10-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.98.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"
