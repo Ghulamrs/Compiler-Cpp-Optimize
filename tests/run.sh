@@ -131,5 +131,17 @@ else
     echo "FAIL tms6747 -g: wanted $dbg compiled with -g, and its code the same as without"; fail=$((fail + 1))
 fi
 
+# -g on the host writes DWARF the assembler takes: a reference type is a DW_TAG_reference_type a pointer wide, where it
+# had been a base type the referent's size - `.byte 604`, refused by the assembler (2026-12-10).
+dbg=tests/cases/debug-reference-member.cpp
+# A .byte past 255 is asked of the .s too: GNU as only warns about one, so the assembling alone would not catch it on Linux.
+if cxx1 -nologo -g -c "$dbg" -o "$OUT/dbg-refmember.o" >/dev/null 2>"$OUT/dbg-refmember.err" &&
+   cxx1 -nologo -g -S "$dbg" -o "$OUT/dbg-refmember.s" >/dev/null 2>&1 &&
+   ! awk '$1 == ".byte" && $2 + 0 > 255 { bad = 1 } END { exit !bad }' "$OUT/dbg-refmember.s"; then
+    pass=$((pass + 1))
+else
+    echo "FAIL host -g: wanted $dbg assembled with -g"; cat "$OUT/dbg-refmember.err"; fail=$((fail + 1))
+fi
+
 echo "run.sh: $pass passed, $fail failed ($ran printed their recorded output, $refused were refused as recorded)"
 [ "$fail" -eq 0 ]
