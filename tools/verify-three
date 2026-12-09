@@ -72,22 +72,13 @@ COPYFILE_DISABLE=1 tar -C "$ROOT" --no-xattrs -czf "$TAR" \
     Makefile CLAUDE.md README.md README.1ST $(cd "$ROOT" && ls cxx1-*.dat) cxx1.sln build \
     2>/dev/null
 
-# **The Linux build goes through `./build`, which caps it.** That script runs
-# make inside a 300 MB cgroup scope and says so plainly when no cgroup is
-# available, and it exists because an unbounded job once drove this 419 MiB
-# instance into swap until sshd could not fork. It sat unused for weeks while
-# this script ran a bare `make -j4` on the same box - a safety net nobody was
-# under - and on 2026-08-30 the box thrashed for exactly that reason: a killed
-# run left its `make` orphaned on the far side, a second run overlapped it, and
-# eight cc1plus competed for 419 MB with zram at 100%. Under the cap the
-# runaway is killed alone and the box stays up.
-#
-# **-j2 and not -j4**, and the arithmetic is worth keeping: one cc1plus on the
-# big parser files peaks near 50 MB, so two fit inside 300 MB with room, and
-# four sit at the cap's edge where a legitimate build would be killed and
-# reported as a verification failure. Raise it deliberately, having measured,
-# or not at all. **-j1 since 2026-09-26**: the backends grew, and at -j2 the
-# cap killed cc1plus on Masm.cpp and the leg failed for want of memory alone.
+# **The Linux build is a plain `make -j4` since 2026-12-10.** It went through
+# `./build`, which runs make in a 300 MB cgroup, because the box was a 419 MiB
+# instance an unbounded build once drove into swap until sshd could not fork;
+# under that cap even -j2 was killed on Masm.cpp, so it ran at -j1. The box is
+# now 4 cores and 7.7 GB: at -j1 under the cap cpp11 1.97 sat at 9 of 61
+# objects after minutes, and `make -j4` uncapped built it in a few. If the box
+# is ever made small again, go back to `./build` and measure the -j it allows.
 #
 # Killing this script does not stop the far side: the ssh closes and the build
 # runs on as an orphan. Clear it before starting another -
@@ -120,7 +111,7 @@ if [ "$WHICH" = all ] || [ "$WHICH" = linux ]; then
         ssh -i "$KEY" -o BatchMode=yes "$LINUX" '
             rm -rf ~/cxx1-verify && mkdir -p ~/cxx1-verify &&
             tar -C ~/cxx1-verify -xzf /tmp/cxx1src.tgz &&
-            cd ~/cxx1-verify && ./build -j1 >/dev/null && make test &&
+            cd ~/cxx1-verify && make -j4 >/dev/null && make test &&
             CXX1="./cxx3.exe -O2" sh tests/run.sh &&
             ASM6X=$HOME/asm6x-build/asm6x.exe sh tests/asm6x.sh' || rc=1
         echo "linux leg: $(( $(date +%s) - t ))s, $([ $rc -eq 0 ] && echo passed || echo FAILED)"
