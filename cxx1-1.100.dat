@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 1.99, sealed 14-12-2026
+Release seal, version 1.100, sealed 14-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 228 files, seal 8672FCC7
+CRC32  size  file - 228 files, seal D260CBCB
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -64,7 +64,7 @@ BDEDA1B5     14776  include/limits
 ADD59CE7     17100  include/list
 87E27851     39010  include/locale
 75B8A75A     19379  include/map
-B1EDD1AD     34558  include/memory
+4A8315AB     34760  include/memory
 DE78375F     10305  include/mutex
 2682148F      4270  include/new
 9F86239D      2990  include/numeric
@@ -141,7 +141,7 @@ EEFD6CD6      3649  src/Operator.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-DF6106D4     85082  src/Version.h
+D985F2E7     85434  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
@@ -220,7 +220,7 @@ F2C5F929     24217  src/parser/ParserDependent.cpp
 4A1B00AF    210280  src/parser/ParserExpr.cpp
 F30277E7     73869  src/parser/ParserExprCall.cpp
 F8985910     38223  src/parser/ParserExprLambda.cpp
-2680C4AE    160302  src/parser/ParserExprNew.cpp
+C9A583DA    160473  src/parser/ParserExprNew.cpp
 29F679CD    106533  src/parser/ParserInit.cpp
 088DCE4D      1470  src/parser/ParserInternal.h
 FE266FC7     72463  src/parser/ParserOperator.cpp
