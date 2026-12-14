@@ -81,13 +81,26 @@ typedef struct {
 // accepts that in every place a pointer is wanted. The difference shows only
 // where NULL is passed to a variadic function, which is a mistake in either
 // spelling.
+//
+// **Defined only where it is not** (2026-12-11, the user: "two define's in cstddef or stddef.h, like NULL and below
+// it that are not being accepted in some tms6747 projects, due redefinitions"): a board's header that says
+// `#define NULL ((void *)0)` before this one keeps its own, as TI's stddef.h lets it (#ifndef NULL there too).
+// In C++ it is 0 whatever a header before this one said: `((void *)0)` converts to no other pointer in C++
+// ([conv.ptr]), so `int *p = NULL;` would be refused - and a board's C, compiled as C++ in a C++ project, says it.
+#ifdef __cplusplus
+#undef NULL
 #define NULL 0
+#elif !defined(NULL)
+#define NULL 0
+#endif
 
 // The offset of a member, which C has no other way to ask for: take the
 // address of the member of a struct that begins at address zero, and the
 // address *is* the offset. Nothing is dereferenced - only an address is worked
 // out - which is why this is not the wild pointer it looks like.
+#ifndef offsetof
 #define offsetof(type, member) ((size_t)&(((type *)0)->member))
+#endif
 
 
 #ifdef __cplusplus

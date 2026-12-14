@@ -837,9 +837,31 @@
 // 1.98 (2026-12-10): -g writes a reference as DW_TAG_reference_type or DW_TAG_rvalue_reference_type, a pointer's size
 // over its referent - it had been a base type the referent's size, and past 255 bytes a .byte clang's assembler refuses
 // (GNU as only warns). run.sh asks it of a 600-byte referent's .s as well as its object.
-#define CXX1_VERSION      "1.98"
-#define CXX1_SEAL_DATE    "10-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.98.dat"
+//
+// 1.97 in GRIDE (2026-12-10): a file's suffix in any case (the user's "any such small/CAPS alternation ... taken care
+// of"). A Windows name is the same file in either case, so LIB.C is C and is turned away as .c is (unless -xc++), and
+// MAIN.OBJ, START.O, RTS.LIB and X.A are link inputs as their lower-case spellings are - where 1.96 compiled LIB.C as
+// C++ (gcc's convention on a file system that tells .C from .c) and took MAIN.OBJ for a source.
+//
+// 1.99 (2026-12-11): this tree's line from its build with g++ and clang - its 1.91 to 1.93 and 1.98 above, made on
+// GRIDE's 1.96 (b314097) - brought into GRIDE's 1.97 (the user: "find an improvement done in the light of a linux
+// compilation. Could it be included in the main GRIDE project revision", and "the linux compilation exercise was done
+// on an earlier version of C++Optimize"). Only what that line changed of 1.96 was taken: eleven sources as it has them
+// (GRIDE had not changed them since 1.96) and this history; Driver.cpp, which it did not change, keeps GRIDE's 1.97.
+// So: -g's reference types (DW_TAG_reference_type, a pointer's size); an inheriting constructor template named as cl
+// and clang name it; no Tn <template-param-decl>, as g++ 11 and Apple clang write; a parameter's top-level volatile
+// dropped from its type; a static reference's temporary without the extra '?'; a lambda body may shadow a capture;
+// decltype(nullptr) a parameter's type; `auto main() -> int`; and what g++ and clang's -Wextra asked (<algorithm>
+// where std::find is used, unsigned(...) beside 0u, defaulted members). The user took the build's fixes and what changes
+// Itanium and DWARF output only, and asked Fable 5.2 of the rest, which changes Windows output or what is accepted:
+// all six taken (cl, clang and cl6x 8.2.2 compared; conformance unchanged). Of the same day: a macro of the library's
+// headers - NULL, offsetof - may be defined again by the program, with a warning, as cl6x, gcc and cl let it (the
+// user: "two define's in cstddef or stddef.h, like NULL and below it that are not being accepted in some tms6747
+// projects, due redefinitions"); two definitions of the program's own stay refused, [cpp.replace]/2. NULL stays 0,
+// the library's, where a board's header says ((void *)0): this is C++, where that converts to no other pointer.
+#define CXX1_VERSION      "1.99"
+#define CXX1_SEAL_DATE    "14-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-1.99.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

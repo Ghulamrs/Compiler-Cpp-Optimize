@@ -1325,7 +1325,7 @@ bool Driver::parseArguments(int argc, char **argv) {
                     const std::size_t dot = leaf.rfind('.');
                     to = (dot == std::string::npos || dot == 0 ? leaf : leaf.substr(0, dot)) + ".pp";
                 }
-                const std::string text = Preprocessor(in, searchPath_, macrosFor()).run().text();
+                const std::string text = Preprocessor(in, searchPath_, macrosFor()).systemDirectories(systemPath_).run().text();
                 if (to.empty()) { std::fputs(text.c_str(), stdout); continue; }
                 std::ofstream file(to.c_str(), std::ios::binary);
                 if (!file) { std::fprintf(stderr, "%s: cannot write %s\n", argv[0], to.c_str()); std::exit(1); }
@@ -1383,8 +1383,10 @@ bool Driver::parseArguments(int argc, char **argv) {
         for (std::size_t i = 0; i < inputs.size(); i++) {
             const std::string &in = inputs[i];
             const std::size_t dot = in.find_last_of('.');
-            const std::string ext = dot == std::string::npos
-                                  ? std::string() : in.substr(dot);
+            std::string ext = dot == std::string::npos
+                            ? std::string() : in.substr(dot);
+            // in any case (1.97): MAIN.OBJ and RTS.LIB are the files main.obj and rts.lib are
+            for (char &c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".o" || ext == ".obj" || ext == ".a" || ext == ".lib")
                 alreadyObjects_.push_back(in);
             else
@@ -1408,13 +1410,15 @@ bool Driver::parseArguments(int argc, char **argv) {
     // -xc++ is the caller saying the file is C++ whatever its name says - TI's
     // --cpp_default, which a project brought from CCS may stand on - and then
     // it is compiled as any .cpp is (1.90).
+    // In any case (1.97): LIB.C is the file lib.c is, and C, where gcc on a file system that tells .C from .c reads
+    // it as C++.
     for (std::size_t k = 0; !cAsCpp_ && k < inputs.size(); k++) {
         const std::size_t dot = inputs[k].find_last_of('.');
-        if (dot != std::string::npos && inputs[k].substr(dot) == ".c") {
+        if (dot != std::string::npos && (inputs[k].substr(dot) == ".c" || inputs[k].substr(dot) == ".C")) {
             std::fprintf(stderr,
-                "%s: %s looks like C (.c), and %s compiles C++, not C - "
+                "%s: %s looks like C (%s), and %s compiles C++, not C - "
                 "compile it with c90, or say -xc++ where the file is C++\n",
-                argv[0], inputs[k].c_str(), program::kName);
+                argv[0], inputs[k].c_str(), inputs[k].substr(dot).c_str(), program::kName);
             return false;
         }
     }
@@ -1501,7 +1505,7 @@ bool Driver::compile(const Job &job) {
     TypeTable types;
 
     auto t0 = Clock::now();
-    Source src = Preprocessor(job.input, searchPath_, macros_).run();
+    Source src = Preprocessor(job.input, searchPath_, macros_).systemDirectories(systemPath_).run();
     // **The preprocessed text beside a compile** (1.93): where GRIDE_PREPROCESS_DIR names a folder, <name>.pp is
     // written there and the compile goes on - cl6x's --preproc_with_compile. An outlook's "Preprocess File" is a
     // compile of the one file with the variable set, so the text is what this compile, with the project's own

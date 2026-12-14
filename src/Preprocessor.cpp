@@ -154,6 +154,22 @@ void Preprocessor::fail(const Tok &at, const std::string &message) const {
     compileFailed();  // thrown, not exited: this runs in a worker, and the pool gives the verdict (P1)
 }
 
+// a file found in one of the compiler's own header folders (Driver's systemPath_), in any case and either slash
+bool Preprocessor::inSystemDirectory(int file) const {
+    if (file < 0 || static_cast<std::size_t>(file) >= files_.size()) return false;
+    auto norm = [](std::string s) {
+        for (char &c : s) { if (c == '\\') c = '/'; else c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+        return s;
+    };
+    const std::string f = norm(files_[static_cast<std::size_t>(file)]);
+    for (const std::string &d : systemDirs_) {
+        std::string dir = norm(d);
+        if (!dir.empty() && dir.back() != '/') dir += '/';
+        if (!dir.empty() && f.compare(0, dir.size(), dir) == 0) return true;
+    }
+    return false;
+}
+
 void Preprocessor::warn(const Tok &at, const std::string &message) const {
     const std::string &file = at.file >= 0 && static_cast<std::size_t>(at.file) < files_.size()
                             ? files_[static_cast<std::size_t>(at.file)] : path_;
@@ -803,6 +819,20 @@ void Preprocessor::define(const std::vector<Tok> &line, const Tok &at) {
         for (std::size_t q = 0; same && q < m.body.size(); q++)
             same = o.body[q].kind == m.body[q].kind && o.body[q].text == m.body[q].text &&
                    (q == 0 || o.body[q].space == m.body[q].space);
+        // **A macro of the library defined again by the program** (1.99; the user's tms6747 projects): a board's
+        // `#define NULL ((void *)0)` after <stdio.h> is said, and the program's definition taken, as cl6x, gcc and cl
+        // do - a diagnostic, which [cpp.replace]/2 asks for. Two definitions of the program's own stay refused.
+        // NULL is kept the library's, 0: this compiler is C++, where `((void *)0)` converts to no other pointer and
+        // `int *p = NULL;` would be refused (a board's C, compiled as C++ in a C++ project, defines it so)
+        if (!same && name == "NULL" && inSystemDirectory(o.file) && !inSystemDirectory(at.file) && o.line != 0) {
+            warn(n, "'NULL' is the library's here, 0, as C++ has it - '((void *)0)' converts to no other pointer in C++");
+            return;
+        }
+        if (!same && (inSystemDirectory(o.file) || inSystemDirectory(at.file)) && o.line != 0) {
+            warn(n, "'" + name + "' was defined differently at " + files_[static_cast<std::size_t>(o.file)] + ":" +
+                    std::to_string(o.line) + ", a header of the library's - this definition is the one taken");
+            same = true;
+        }
         if (!same)
             fail(n, "'" + name + "' is a macro already, defined differently " +
                     (o.line == 0 ? std::string("by the compiler or the command line")

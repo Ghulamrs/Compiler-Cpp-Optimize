@@ -8,7 +8,8 @@
 //
 // The intrinsics and their types are not here. GRIDE's compilers do not have them: an intrinsic used after this
 // header is an undeclared function, and the compiler says of each that it is TI's. What it does is written in C,
-// or the file is built with TI's cl6x.
+// or the file is built with TI's cl6x. Three are here, as functions of RTS6x 1.10 rather than in-place code (2026-12-14):
+// _disable_interrupts, _enable_interrupts and _restore_interrupts, at the end.
 #ifndef _GRIDE_C6X_H
 #define _GRIDE_C6X_H
 
@@ -49,5 +50,18 @@ extern __cregister volatile unsigned int TSR;       // task state
 extern __cregister volatile unsigned int FADCR;     // floating-point adder configuration
 extern __cregister volatile unsigned int FAUCR;     // floating-point auxiliary configuration
 extern __cregister volatile unsigned int FMCR;      // floating-point multiplier configuration
+
+// **The global interrupt enable** (GIE, bit 0 of CSR), as TI's intrinsics of these names: each returns CSR as it was,
+// so `unsigned int old = _disable_interrupts(); ... _restore_interrupts(old);` puts it back as it was found.
+// Functions in RTS6x (src\misc\interrupts.cpp), where cl6x compiles them in place: a call each, the same effect.
+#ifdef __cplusplus
+extern "C" {
+#endif
+unsigned int _disable_interrupts(void);    // GIE off; the CSR it was
+unsigned int _enable_interrupts(void);     // GIE on; the CSR it was
+void _restore_interrupts(unsigned int csr); // CSR as one of these two returned it
+#ifdef __cplusplus
+}
+#endif
 
 #endif

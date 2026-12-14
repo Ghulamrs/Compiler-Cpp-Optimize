@@ -23,6 +23,9 @@ public:
 
     Source run();
 
+    // the compiler's own header folders: a macro defined there the program may define again, with a warning
+    Preprocessor &systemDirectories(const std::vector<std::string> &dirs) { systemDirs_ = dirs; return *this; }
+
 private:
     // A preprocessing token - [lex.pptoken].
     struct Tok {
@@ -114,6 +117,8 @@ private:
 
     std::string path_;
     std::vector<std::string> searchPath_;
+    std::vector<std::string> systemDirs_;
+    bool inSystemDirectory(int file) const;
     std::vector<std::pair<std::string, std::string> > predefined_;
     std::unordered_map<std::string, std::shared_ptr<const Macro> > macros_;
     std::unordered_map<std::string, int> nameIds_;
