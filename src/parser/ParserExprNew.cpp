@@ -2960,10 +2960,10 @@ ExprPtr Parser::callNothrowDeallocator(bool array, ExprPtr raw) {
     const char *itanium = array ? "_ZdaPvRKSt9nothrow_t" : "_ZdlPvRKSt9nothrow_t";
     const char *microsoft = array ? "??_V@YAXPEAXAEBUnothrow_t@std@@@Z"
                                   : "??3@YAXPEAXAEBUnothrow_t@std@@@Z";
-    const char *tag = target_.microsoftNames() ? "?nothrow@std@@3Unothrow_t@1@B" : "_ZSt7nothrow";
-    Var *tv = Var::global(tag);
-    tv->setSymbol(tag);
-    ExprPtr tref(tv);
+    // The tag is a byte of this frame's, not std::nothrow: nothrow_t is empty and the operator reads
+    // nothing through it, and TI's rts6740 defines no std::nothrow object for a program to name.
+    const int tagSlot = allocateFrameSlot(types_.get(Kind::Char));
+    ExprPtr tref(Var::local(".nothrow" + std::to_string(newTemps_++), tagSlot));
     tref->setType(types_.get(Kind::Char));
     ExprPtr taddr(new Unary('&', std::move(tref)));
     taddr->setType(types_.pointerTo(types_.get(Kind::Char)));

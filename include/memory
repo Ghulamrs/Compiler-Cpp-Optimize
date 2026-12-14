@@ -170,7 +170,8 @@ pair<T *, std::ptrdiff_t> get_temporary_buffer(std::ptrdiff_t n) noexcept {
     const std::ptrdiff_t most = (std::ptrdiff_t)((std::size_t)-1 / 2 / sizeof(T));
     if (n > most) n = most;
     for (; n > 0; n /= 2) {
-        T *p = static_cast<T *>(operator new((std::size_t)n * sizeof(T), std::nothrow));
+        std::nothrow_t quietly;      // a local tag: TI's rts6740 defines no std::nothrow object to name
+        T *p = static_cast<T *>(operator new((std::size_t)n * sizeof(T), quietly));
         if (p != 0) return pair<T *, std::ptrdiff_t>(p, n);
     }
     return pair<T *, std::ptrdiff_t>((T *)0, 0);
@@ -438,7 +439,8 @@ private:
 // The block for p and d, or d(p) and the bad_alloc passed on when there is no room for one.
 template <class P, class D>
 __cxx1_shared_count *__cxx1_new_block(P p, D d) {
-    return new (std::nothrow) __cxx1_shared_block<P, D>(p, d);
+    std::nothrow_t quietly;          // a local tag: TI's rts6740 defines no std::nothrow object to name
+    return new (quietly) __cxx1_shared_block<P, D>(p, d);
 }
 
 template <class P, class D>
