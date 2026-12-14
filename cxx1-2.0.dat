@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 1.100, sealed 14-12-2026
+Release seal, version 2.0, sealed 14-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 228 files, seal D260CBCB
+CRC32  size  file - 228 files, seal F7C9A6A2
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -141,7 +141,7 @@ EEFD6CD6      3649  src/Operator.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-D985F2E7     85434  src/Version.h
+22E70590     85517  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp

@@ -860,12 +860,13 @@
 // projects, due redefinitions"); two definitions of the program's own stay refused, [cpp.replace]/2. NULL stays 0,
 // the library's, where a board's header says ((void *)0): this is C++, where that converts to no other pointer.
 //
-// 1.100 (2026-12-14): std::nothrow is named by no program cpp11 writes. TI's rts6740 defines the nothrow operators and
+// 2.0 (2026-12-14): std::nothrow is named by no program cpp11 writes. TI's rts6740 defines the nothrow operators and
 // not the std::nothrow object, so <memory>'s allocations and a new-expression's nothrow deallocation pass a local tag;
 // TI's lnk6x links all 582 tms6747 cases on winride, where memory-shared-ptr had stopped on _ZSt7nothrow.
-#define CXX1_VERSION      "1.100"
+// Sealed first as 1.100 (99ade526) and renumbered 2.0 the same day, at the user's word.
+#define CXX1_VERSION      "2.0"
 #define CXX1_SEAL_DATE    "14-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-1.100.dat"
+#define CXX1_SEAL_FILE    "cxx1-2.0.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"
