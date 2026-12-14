@@ -7,13 +7,14 @@ rem  takes every object asm6x wrote, or names the one it does not.
 rem    ti-link.cmd <tree root>
 rem  CXX1_TI_FLAGS, if set, goes on every compile - -O1 or -O2 links the optimizer's code.
 rem  asm6x.exe is %CPP11_AS% if set (verify-three names the RIDE tree's bin\asm6x.exe), else
-rem  ASM6x's own cl build at C:\asm6x-tests\build; the TI tools are CCS 7.4's.
+rem  ASM6x's own cl build at C:\asm6x-tests\build; the TI tools are CCS 7.4's. rts6740_elf_eh.lib, which
+rem  mklib makes from CCS 7.4's sources, is in %CPP11_TILIB% if set, else C:\ti\c6747-lib-822.
 setlocal enabledelayedexpansion
 if "%~1"==":shard" goto :shard
 if "%~1"=="" (echo ti-link.cmd: needs the tree root & exit /b 2)
 set ROOT=%~1
 set CPP11_TI=C:\ti\ccsv7\tools\compiler\ti-cgt-c6000_8.2.2
-set CPP11_TILIB=C:\ti\c6747-lib-822
+if "%CPP11_TILIB%"=="" set CPP11_TILIB=C:\ti\c6747-lib-822
 if "%CPP11_AS%"=="" set CPP11_AS=C:\asm6x-tests\build\asm6x.exe
 if not exist "%CPP11_AS%" (echo ti-link.cmd: no asm6x.exe at %CPP11_AS% - name it with CPP11_AS & exit /b 1)
 if not exist %CPP11_TI%\bin\lnk6x.exe (echo ti-link.cmd: no lnk6x under %CPP11_TI% & exit /b 1)
