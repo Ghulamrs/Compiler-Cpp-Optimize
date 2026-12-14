@@ -1,0 +1,1 @@
+cl emits a scalar deleting destructor (??_G) for the class `delete` is applied to, and cxx1 calls the destructor and operator delete in line and emits ??_G only where a vtable needs one - the codegen difference destructor.nocl records. Every name both compilers emit agrees. Measured 2026-12-14 on winride with cl 19.52 (Visual Studio 18).

@@ -1,0 +1,1 @@
+The trivial `C() = default;` beside `C(int)`: cl calls nothing for `C c0;` and emits no ??0C@@QEAA@XZ, where cxx1 writes the defaulted constructor as a function with an empty body - identical behaviour, one unused symbol, the difference defaulted-members.nonames records against clang. Every other name agrees. Measured 2026-12-14 on winride with cl 19.52 (Visual Studio 18).

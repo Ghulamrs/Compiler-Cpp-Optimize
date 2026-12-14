@@ -1,0 +1,1 @@
+cl's half includes the UCRT's <stdio.h>, whose printf, vsnprintf, _vfprintf_l and __local_stdio_printf_options are inline functions cl emits into every object that calls them; cxx1's lib/stdio.h declares printf and the CRT supplies it. Every name this case defines agrees with cl. Measured 2026-12-14 on winride with cl 19.52 (Visual Studio 18).
