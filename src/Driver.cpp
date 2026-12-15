@@ -952,6 +952,7 @@ static const char *const kTiLinkCommands =
     "    .vm6747.eh   > RAM\n"
     "    .c6xabi.exidx > RAM\n"
     "    .c6xabi.extab > RAM\n"
+    "    vectors      > RAM\n"
     "}\n";
 
 static bool fileExists(const std::string &path) {

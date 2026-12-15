@@ -860,13 +860,27 @@
 // projects, due redefinitions"); two definitions of the program's own stay refused, [cpp.replace]/2. NULL stays 0,
 // the library's, where a board's header says ((void *)0): this is C++, where that converts to no other pointer.
 //
-// 2.0 (2026-12-14): std::nothrow is named by no program cpp11 writes. TI's rts6740 defines the nothrow operators and
+// 2.0 (2026-12-14, this tree's line - C++Optimize c4725ec7): std::nothrow is named by no program cpp11 writes. TI's rts6740 defines the nothrow operators and
 // not the std::nothrow object, so <memory>'s allocations and a new-expression's nothrow deallocation pass a local tag;
 // TI's lnk6x links all 582 tms6747 cases on winride, where memory-shared-ptr had stopped on _ZSt7nothrow.
 // Sealed first as 1.100 (99ade526) and renumbered 2.0 the same day, at the user's word.
-#define CXX1_VERSION      "2.0"
-#define CXX1_SEAL_DATE    "14-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-2.0.dat"
+//
+// 2.0 (2026-12-14, GRIDE's line - GRIDE3 988b68c): after 1.99 comes 2.0, not 1.100 (the user, 2026-12-14). Fable 5.2's review of everything since
+// Setup 1.10.23 found 1.99's redefinition warning naming a program's header as the library's (`#define EOF (-2)` in a
+// header before <stdio.h>), and NULL's quoting '((void *)0)' for a program's `0L` or `nullptr` and dropping it: the
+// warning now says which of the two is the library's, NULL is kept 0 only against a program's (void *) spelling and
+// the program's own text is quoted. And the C6747's built-in link map places `vectors`, as toolchain.json's does.
+//
+// 2.1 (2026-12-14): __inline and __inline__ are inline (the user's U-Boot SPI flash driver, `static __inline struct
+// winbond_spi_flash *to_winbond_spi_flash(...)`, stopped with "this declaration has no type"), as TI's cl6x, GCC and cl
+// take them; c90 1.15 takes the three in C.
+//
+// 2.2 (2026-12-15): the two lines' 2.0 and GRIDE's 2.1 brought together - std::nothrow named by no program, the
+// redefinition warning and NULL as GRIDE's 2.0 has them, and __inline and __inline__ as GRIDE's 2.1. Both lines had
+// written 2.0 for a different change, so the merge takes the next number (the user, 2026-12-15).
+#define CXX1_VERSION      "2.2"
+#define CXX1_SEAL_DATE    "15-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-2.2.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

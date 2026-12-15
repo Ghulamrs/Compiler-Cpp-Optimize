@@ -606,6 +606,10 @@ std::vector<Token> Lexer::tokenize() {
             if (const char *primary = alternativeToken(t.text)) {
                 t.text = primary;
                 t.kind = TokenKind::Punct;
+            } else if (t.text == "__inline" || t.text == "__inline__") {
+                // TI's, GCC's and Microsoft's spellings of inline (2.1, the user's U-Boot driver): the keyword itself
+                t.text = "inline";
+                t.kind = TokenKind::Keyword;
             } else {
                 t.kind = isKeyword(t.text) ? TokenKind::Keyword
                                            : TokenKind::Ident;

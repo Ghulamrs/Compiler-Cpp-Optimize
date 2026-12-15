@@ -824,13 +824,29 @@ void Preprocessor::define(const std::vector<Tok> &line, const Tok &at) {
         // do - a diagnostic, which [cpp.replace]/2 asks for. Two definitions of the program's own stay refused.
         // NULL is kept the library's, 0: this compiler is C++, where `((void *)0)` converts to no other pointer and
         // `int *p = NULL;` would be refused (a board's C, compiled as C++ in a C++ project, defines it so)
-        if (!same && name == "NULL" && inSystemDirectory(o.file) && !inSystemDirectory(at.file) && o.line != 0) {
-            warn(n, "'NULL' is the library's here, 0, as C++ has it - '((void *)0)' converts to no other pointer in C++");
+        // the replacement as the program wrote it, for the warning (the review of 2026-12-14: `0L` and `nullptr` were
+        // quoted as '((void *)0)', and dropped)
+        std::string written;
+        bool voidPointer = false;
+        for (std::size_t q = 0; q < m.body.size(); q++) {
+            written += (q > 0 && m.body[q].space ? " " : "") + m.body[q].text;
+            if (m.body[q].text == "void") voidPointer = true;
+        }
+        if (!same && name == "NULL" && voidPointer && inSystemDirectory(o.file) && !inSystemDirectory(at.file) && o.line != 0) {
+            warn(n, "'NULL' is the library's here, 0, as C++ has it - this '" + written +
+                    "' converts to no other pointer in C++");
             return;
         }
+        // which of the two is the library's is said as it is: the earlier definition, or this one (the review: a
+        // program's header before <stdio.h> was called the library's)
         if (!same && (inSystemDirectory(o.file) || inSystemDirectory(at.file)) && o.line != 0) {
-            warn(n, "'" + name + "' was defined differently at " + files_[static_cast<std::size_t>(o.file)] + ":" +
-                    std::to_string(o.line) + ", a header of the library's - this definition is the one taken");
+            const std::string there = files_[static_cast<std::size_t>(o.file)] + ":" + std::to_string(o.line);
+            if (inSystemDirectory(o.file))
+                warn(n, "'" + name + "' was defined differently at " + there + ", a header of the library's - this " +
+                        "program's definition is the one taken");
+            else
+                warn(n, "'" + name + "' is defined again here, by a header of the library's, differently from the " +
+                        "program's at " + there + " - the library's is the one taken from here on");
             same = true;
         }
         if (!same)

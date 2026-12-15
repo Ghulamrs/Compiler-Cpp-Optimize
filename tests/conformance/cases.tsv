@@ -2097,3 +2097,10 @@ p195	p195	cl01_lvalue_arms_bound_to_the_other_arms_type	pos	output	0
 p195	p195neg	cl02_a_base_against_a_more_qualified_derived	neg	refuse		
 p195	p195neg	cl03_an_ambiguous_base_arm	neg	refuse		
 p196	p196	ip01_an_integer_cast_to_a_pointer_in_a_static_initialiser	pos	output	0	
+p197	p197	vp01_a_parameters_top_level_volatile_is_not_its_type	pos	output	0	
+p197	p197	lc01_a_lambda_body_declares_a_captures_name	pos	output	0	
+p197	p197	dn01_decltype_nullptr_as_a_parameters_type	pos	output	0	
+p197	p197	am01_auto_main_with_a_trailing_int	pos	output	0	
+p197	p197	nu01_a_library_macro_defined_again	pos	output	0	
+p197	p197neg	vn01_two_definitions_differing_by_a_volatile_parameter	neg	refuse		
+p198	p198	il01_inline_by_tis_and_gccs_spellings	pos	output	0	

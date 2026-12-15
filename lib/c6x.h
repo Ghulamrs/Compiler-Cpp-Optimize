@@ -7,7 +7,8 @@
 // that includes <c6x.h> for CSR, IER, ISTP or TSCL compiles with either compiler.
 //
 // The intrinsics and their types are not here. GRIDE's compilers do not have them: an intrinsic used after this
-// header is an undeclared function, and the compiler says of each that it is TI's. What it does is written in C,
+// header is an undeclared function - an error in cpp11, an implicit declaration with a warning in c90, which the link
+// then cannot find - and each compiler says of it that it is TI's. What it does is written in C,
 // or the file is built with TI's cl6x. Three are here, as functions of RTS6x 1.10 rather than in-place code (2026-12-14):
 // _disable_interrupts, _enable_interrupts and _restore_interrupts, at the end.
 #ifndef _GRIDE_C6X_H

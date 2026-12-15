@@ -25,7 +25,7 @@ $map = @('--rom_model', '--stack_size=0x100000', '--heap_size=0x1000000', 'MEMOR
   'SECTIONS', '{', '    .text        > RAM', '    .const       > RAM', '    .data        > RAM', '    .bss         > RAM',
   '    .far         > RAM', '    .fardata     > RAM', '    .neardata    > RAM', '    .rodata      > RAM', '    .cinit       > RAM',
   '    .init_array  > RAM', '    .switch      > RAM', '    .cio         > RAM', '    .stack       > RAM', '    .sysmem      > RAM')
-($map + @('    .vm6747.eh   > RAM', '}')) | Set-Content -Encoding ASCII (Join-Path $work 'gride-link.cmd')
+($map + @('    .vm6747.eh   > RAM', '    .c6xabi.exidx > RAM', '    .c6xabi.extab > RAM', '    vectors      > RAM', '}')) | Set-Content -Encoding ASCII (Join-Path $work 'gride-link.cmd')
 ($map + @('}')) | Set-Content -Encoding ASCII (Join-Path $work 'ti-link.cmd')
 
 # The objects, and how many bytes of each are watched.

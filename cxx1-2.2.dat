@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 2.0, sealed 14-12-2026
+Release seal, version 2.2, sealed 15-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 228 files, seal F7C9A6A2
+CRC32  size  file - 228 files, seal 6B24FC24
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -94,7 +94,7 @@ E15A885B      1287  include/typeindex
 BBD5E636     35106  include/vector
 2C1E21B8       893  lib/_gride.h
 1454B0F2      3199  lib/assert.h
-BA7C042B      4558  lib/c6x.h
+2505AEFA      4662  lib/c6x.h
 DDDC2C16      1615  lib/ctype.h
 E98C14D1      8407  lib/errno.h
 AD18BFBA      3740  lib/fenv.h
@@ -126,22 +126,22 @@ E0710D14      1922  lib/win/malloc.h
 52EC9C34      7802  lib/win/windows.h
 E2176CD4      1544  src/Abi.h
 A147B18D     35117  src/Ast.h
-E7F8E0F7     89320  src/Driver.cpp
+D52EA13C     89352  src/Driver.cpp
 7E73B7E6      5163  src/Driver.h
-CF70A399     31315  src/Lexer.cpp
+747E4556     31591  src/Lexer.cpp
 6388B39D      3658  src/Lexer.h
 9DF21147    107043  src/Mangle.cpp
 9192DAFB     14644  src/Mangle.h
 BB4624FA       509  src/Name.h
 EEFD6CD6      3649  src/Operator.cpp
 4B20043D      1208  src/Operator.h
-59BEC208     83917  src/Preprocessor.cpp
+BD159763     84949  src/Preprocessor.cpp
 24CAABDD      9027  src/Preprocessor.h
 9C8E26B7     12170  src/Source.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-22E70590     85517  src/Version.h
+839D5544     86793  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
@@ -232,4 +232,4 @@ F6B993D5     31474  src/parser/ParserTraits.cpp
 3CD2AD19    207417  src/parser/ParserType.cpp
 F231CBCA     39321  src/parser/ParserVtable.cpp
 ------------------------------------------------------------------
-Sealed on 14-12-2026
+Sealed on 15-12-2026
