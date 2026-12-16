@@ -2854,6 +2854,10 @@ Parser::instantiate(const TemplateDecl &decl,
     std::string name;
     const Type *fn = readTemplateDeclaration(decl, binding, values, &name,
                                              nullptr, &packs);
+    // **The parameters as written, for cl's name** (2.2): `volatile T` at T = int * is `int *volatile`, R in cl's name -
+    // taken here, before the pattern's reading below replaces what the parameter list handed on (Fable 5.2's review
+    // of 2026-12-15: `??$t1@PEAH@@YAXPEAH@Z` where cl writes `...YAXREAH@Z`).
+    const Type *namedFn = target_.microsoftNames() ? manglingType(fn) : fn;
 
     // **Two function-template overloads can share a name and arguments and differ only in
     // signature** - operator*(V<N>, double) and operator*(double, V<N>) both key operator*<3>
@@ -2885,7 +2889,7 @@ Parser::instantiate(const TemplateDecl &decl,
         internal = internal || tokens_[i].is("static");
     std::string symbol, why;
     const bool ok = target_.microsoftNames()
-        ? microsoftTemplateFunctionName(decl.ns + decl.name, fn, args, &symbol, &why)
+        ? microsoftTemplateFunctionName(decl.ns + decl.name, namedFn, args, &symbol, &why)
         : itaniumTemplateFunctionName(decl.ns + decl.name, patternFn, declaredArguments(decl.params, args),
                                       internal, &symbol, &why);
     if (!ok)
@@ -6512,8 +6516,10 @@ void Parser::instantiateViableMemberTemplatesUnder(
         if (constructorKey(inherits.first) != key) continue;
         const std::string tag = inherits.first;
         const std::vector<const Type *> bases = inherits.second;
+        // A base that inherits its own constructors (`struct E : DCT { using DCT::DCT; }`, DCT's from CT) is walked
+        // too: its inherited templates are E's (2.2, Fable 5.2's review of 2026-12-15 - E(7L) found no constructor).
         for (const Type *base : bases)
-            if (memberTemplates_.count(constructorKey(base->tag())) != 0) {
+            if (memberTemplates_.count(constructorKey(base->tag())) != 0 || inheritFrom_.count(base->tag()) != 0) {
                 instantiateViableMemberTemplatesUnder(constructorKey(base->tag()), argTypes, pos);
                 declareInheritingCtors(tag, findTypedef(tag), pos);
             }

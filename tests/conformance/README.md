@@ -260,3 +260,11 @@ Two cases need minutes on the simulator (r125 op12 at `-O0`, p154 lr02), hence t
 
 The 706 cases of cpp11's own `tests\cases` are not here: the tool repository they belonged to is no longer on
 this machine.
+
+## Verdicts changed by a decision, not by a fault
+
+cpp11 2.3 (2026-12-16, the user: "Yes, as TI"): a macro defined again differently is a warning, and the later
+definition is taken - as TI's cl6x 8.2.2, 8.3.13 and 8.5.0 LTS do, and cl. A warning is a diagnostic
+([intro.compliance]/2), so the program is still diagnosed as the standard asks; but it compiles, and this suite
+counts a neg case that compiles as accepted. p3pp's pq01, pq02, pq03 and pq31 are therefore "accepted" in `baseline.tsv`
+ and `baseline-c6747.tsv` at every level, and their note in `cases.tsv` says why.

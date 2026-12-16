@@ -849,12 +849,14 @@ void Preprocessor::define(const std::vector<Tok> &line, const Tok &at) {
                         "program's at " + there + " - the library's is the one taken from here on");
             same = true;
         }
+        // 2.3: a warning, and the later definition taken, as TI's compilers (cl6x 8.2.2, 8.3.13, 8.5.0: "incompatible
+        // redefinition of macro") and c90 do - 2.2 refused it, which [cpp.replace]/2 permits but stops a CCS source
         if (!same)
-            fail(n, "'" + name + "' is a macro already, defined differently " +
+            warn(n, "'" + name + "' is a macro already, defined differently " +
                     (o.line == 0 ? std::string("by the compiler or the command line")
                                  : "at " + files_[static_cast<std::size_t>(o.file)] + ":" +
                                    std::to_string(o.line)) +
-                    " - [cpp.replace]/2");
+                    " - [cpp.replace]/2 asks for one definition; this later one is taken");
     }
     macros_[name] = std::make_shared<const Macro>(std::move(m));
 }

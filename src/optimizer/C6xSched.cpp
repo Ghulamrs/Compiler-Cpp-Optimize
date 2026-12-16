@@ -21,6 +21,18 @@ bool skipped(const char *pass);   // CPP11_C6XSKIP, below
 namespace c6x {
 
 bool startsWith(const std::string &s, const char *p) { return s.compare(0, std::string(p).size(), p) == 0; }
+// Whether a line of finished text is a packet's second or later member: it begins with the parallel bars. A C name
+// that is also a register's is written ||B3|| (TI's escape, cpp11 2.4 and c90 1.19), and its label `||B3||:` begins
+// with two bars as well - that is a name, as asm6x's quoted_name reads it (bars, a name, bars, nothing between), and
+// never a member. Every pass that reads `||` at a line's start asks here, so such a label cannot be drawn into the
+// packet before it, whatever stands between them.
+bool packetMember(const std::string &raw) {
+    if (raw.compare(0, 2, "||") != 0) return false;
+    if (raw.size() < 3 || !(std::isalpha(static_cast<unsigned char>(raw[2])) || raw[2] == '_' || raw[2] == '$')) return true;
+    std::size_t j = 3;
+    while (j < raw.size() && (std::isalnum(static_cast<unsigned char>(raw[j])) || raw[j] == '_' || raw[j] == '$' || raw[j] == '.')) j++;
+    return raw.compare(j, 2, "||") != 0;       // ||name||: a symbol
+}
 bool endsWith(const std::string &s, const char *p) {
     std::string q(p);
     return s.size() >= q.size() && s.compare(s.size() - q.size(), q.size(), q) == 0;
@@ -106,7 +118,8 @@ Line rebuilt(const std::string &mnem, const std::vector<std::string> &ops, const
     return parse(raw);
 }
 
-bool isNameChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$' || c == '.'; }
+// `|` too: a C name that is also a register's, written ||B3|| as TI writes it, is a symbol and no register is in it.
+bool isNameChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$' || c == '.' || c == '|'; }
 
 // The registers an operand names: A0-A31 and B0-B31 as whole words, so a
 // label or symbol that happens to contain one is not counted.
@@ -582,6 +595,20 @@ bool renameable(const Line &l) {
     return true;
 }
 
+// Whether a memory operand of l steps reg: `*reg++(k)`, `*++reg(k)`, `*reg--`, `*--reg[k]`. The step is a write of reg
+// that keeps its old value going, so a reader that steps D is not where D's value dies.
+bool stepsAddress(const Line &l, const std::string &reg) {
+    for (std::size_t o = 0; o < l.ops.size(); o++) {
+        const std::string &op = l.ops[o];
+        if (op.empty() || op[0] != '*') continue;
+        if (op.find("++") == std::string::npos && op.find("--") == std::string::npos) continue;
+        std::vector<std::string> m;
+        registersIn(op, m);
+        if (!m.empty() && m[0] == reg) return true;
+    }
+    return false;
+}
+
 // **A copy's one reader takes the source itself**, on the straight path: `MV S, D` then the first reader of D, neither
 // S nor D written between and D dead after it - across the register files too, where the reader is left with one crossing
 // source. And the other way: an instruction whose result is only copied on writes the copy's destination itself.
@@ -630,6 +657,7 @@ bool forwardMoves(std::vector<Line> &v) {
             if (has(reads, D)) {
                 if (!v[j].pred.empty() || (!has(writes, D) && !deadHere(j, D))) break;
                 if (v[j].mnem == "ADDK" || v[j].mnem == "MVKH") break;      // the destination is read too
+                if (stepsAddress(v[j], D)) break;      // `*D++(4)` leaves the stepped D for later readers, not S
                 Line u = v[j];
                 bool pair = false;          // a register pair is odd:even, and a half cannot be renamed alone
                 for (std::size_t o = 0; o < u.ops.size(); o++) if (u.ops[o].find(':') != std::string::npos) pair = true;
@@ -971,6 +999,8 @@ void numberValues(std::vector<Line> &v) {
                 if (!has(r, D)) continue;
                 Line u = v[k];
                 if (!u.pred.empty() || u.mnem == "MVKH" || u.mnem == "ADDK" || (has(w, D) && k != end)) { ok = false; break; }
+                // `*D++(4)` keeps D's value going, stepped: renamed, F would be stepped and no longer the number.
+                if (stepsAddress(u, D)) { ok = false; break; }
                 for (std::size_t o = 0; o + 1 < u.ops.size() || (o < u.ops.size() && (isStore(u.mnem) || u.ops[o][0] == '*')); o++) {
                     if (u.ops[o].find(':') != std::string::npos) { ok = false; break; }
                     if (u.ops[o][0] == '*' && sideOf(D) != 'A' && renamed(u.ops[o], D, F) != u.ops[o]) { ok = false; break; }
@@ -3043,7 +3073,7 @@ std::vector<std::pair<long, long> > accessObjects(const std::vector<Line> &v, co
             // A pipelined loop's packed lines: what they write holds nothing after, and their labels take nothing.
             if (l.verbatim) {
                 std::string raw = l.raw;
-                if (raw.compare(0, 2, "||") == 0) raw = raw.substr(2);
+                if (packetMember(raw)) raw = raw.substr(2);
                 const Line p = parse(raw);
                 if (!p.instr) { if (!raw.empty() && raw[0] != '\t') { s.clear(); live = true; } continue; }
                 std::vector<std::string> reads, writes;
@@ -3150,7 +3180,7 @@ bool constantAt(const std::vector<Line> &v, std::size_t at, const std::string &X
             const Line &l = v[i];
             if (l.verbatim) {
                 std::string raw = l.raw;
-                if (raw.compare(0, 2, "||") == 0) raw = raw.substr(2);
+                if (packetMember(raw)) raw = raw.substr(2);
                 const Line p = parse(raw);
                 if (!p.instr) { if (!raw.empty() && raw[0] != '\t') { s = State(); live = true; } continue; }
                 std::vector<std::string> reads, writes;
@@ -3264,21 +3294,21 @@ std::string foldBranchNops(const std::string &text, bool near) {
     std::string line;
     while (std::getline(in, line)) lines.push_back(line);
     for (std::size_t i = 0; i < lines.size(); i++) {
-        bool member = startsWith(lines[i], "||");
+        bool member = packetMember(lines[i]);
         Line l = parse(member ? lines[i].substr(2) : lines[i]);
         if (!l.instr || l.mnem != "B" || l.ops.size() != 1) continue;
         if (sideOf(l.ops[0]) && sideOf(l.ops[0]) != 'B') continue;
         std::size_t j = i + 1;
-        while (j < lines.size() && startsWith(lines[j], "||")) j++;
+        while (j < lines.size() && packetMember(lines[j])) j++;
         // The side is named: an unnamed BNOP asks for .S1 first where B asks for .S2, and an
         // assembler moves one instruction at most to make room. .S2 where the packet allows it.
         std::string unit = ".S2";
         if (!sideOf(l.ops[0])) {
             std::size_t first = i;
-            while (first > 0 && startsWith(lines[first], "||")) first--;
+            while (first > 0 && packetMember(lines[first])) first--;
             std::vector<Node> nodes;
             std::set<std::string> none;
-            for (std::size_t m = first; m < j; m++) nodes.push_back(makeNode(parse(startsWith(lines[m], "||") ? lines[m].substr(2) : lines[m]), none));
+            for (std::size_t m = first; m < j; m++) nodes.push_back(makeNode(parse(packetMember(lines[m]) ? lines[m].substr(2) : lines[m]), none));
             std::vector<const Node *> members;
             for (std::size_t m = 0; m < nodes.size(); m++) { if (m + first == i) nodes[m].side = 1; members.push_back(&nodes[m]); }
             bool taken[2][4] = { { false, false, false, false }, { false, false, false, false } };
@@ -3289,7 +3319,7 @@ std::string foldBranchNops(const std::string &text, bool near) {
         const int n = nop.instr && nop.mnem == "NOP" && nop.ops.size() == 1 && nop.pred.empty() ? std::atoi(nop.ops[0].c_str()) : 0, k = std::min(n, 5);
         if (k <= 0 || (!sideOf(l.ops[0]) && !near)) {
             // No NOP to fold, or past BNOP's reach: a label branch sharing its packet still takes the side the packet leaves it.
-            if (!sideOf(l.ops[0]) && (member || (i + 1 < lines.size() && startsWith(lines[i + 1], "||")))) lines[i] = (member ? "||" : "") + ("\t" + pred + "B\t" + unit + "\t" + l.ops[0]);
+            if (!sideOf(l.ops[0]) && (member || (i + 1 < lines.size() && packetMember(lines[i + 1])))) lines[i] = (member ? "||" : "") + ("\t" + pred + "B\t" + unit + "\t" + l.ops[0]);
             continue;
         }
         std::string raw = "\t" + pred + "BNOP\t" + unit + "\t" + l.ops[0] + ", " + std::to_string(k);

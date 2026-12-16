@@ -2823,8 +2823,16 @@ const Type *Parser::unqualifiedSpecifiers(StorageClass *storage, Qualifiers *qua
     if (const char *here = implementedElsewhere(peek().text))
         src_.fail(peek().pos, std::string("'") + here + "' is implemented, but "
                               "not where a type was wanted");
-    if (*storage != StorageNone || quals->isConst || quals->isVolatile)
-        src_.fail(start, "this declaration has no type; write one");
+    // 2.3: the implicit int of C90 and of TI's compilers, which take it in C++ as well (cl6x 8.2.2, 8.3.13 and 8.5.0 LTS:
+    // "explicit type is missing ("int" assumed)", a warning) - with a storage class or a qualifier anywhere, and at
+    // namespace scope before a plain name that a declarator follows (main() { ... }, y;). In a project with any C++
+    // source its .c files are read here, so a CCS file of C90 stopped on it; 2.2 refused it.
+    const bool bareName = implicitIntAllowed_ && peek().kind == TokenKind::Ident && !peekAt(1).is("::") &&
+                          (peekAt(1).is("(") || peekAt(1).is(";") || peekAt(1).is("=") || peekAt(1).is(",") || peekAt(1).is("["));
+    if (*storage != StorageNone || quals->isConst || quals->isVolatile || bareName) {
+        src_.warn(start, "this declaration has no type - C90 reads it as 'int', and so do TI's compilers in C++; write the type");
+        return types_.get(Kind::Int);
+    }
     src_.fail(start, "expected a type");
 }
 

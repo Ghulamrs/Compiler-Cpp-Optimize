@@ -1307,9 +1307,9 @@ p3pp	p3pp	pp39_ppnumbers_stringized	pos	output	0
 p3pp	p3pp	pp40_string_concatenation_prefixes	pos	output	0	
 p3pp	p3pp	pp41_include_and_if_by_macro	pos	output	0	
 p3pp	p3pp	pp42_function_like_name_without_call	pos	output	0	
-p3pp	p3ppneg	pq01_macro_redefined_differently	neg	refuse		
-p3pp	p3ppneg	pq02_macro_redefined_white_space	neg	refuse		
-p3pp	p3ppneg	pq03_function_macro_redefined_parameter	neg	refuse		[cpp.replace]/2's own example; clang refuses it for a non-Microsoft target, its Microsoft mode accepts it
+p3pp	p3ppneg	pq01_macro_redefined_differently	neg	refuse		cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); baselines say accepted
+p3pp	p3ppneg	pq02_macro_redefined_white_space	neg	refuse		cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); baselines say accepted
+p3pp	p3ppneg	pq03_function_macro_redefined_parameter	neg	refuse		[cpp.replace]/2's own example; clang refuses it for a non-Microsoft target, its Microsoft mode accepts it; cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); baselines say accepted
 p3pp	p3ppneg	pq04_object_macro_no_white_space	neg	refuse		
 p3pp	p3ppneg	pq05_undef_extra_tokens	neg	refuse		
 p3pp	p3ppneg	pq06_endif_extra_tokens	neg	refuse		
@@ -1336,7 +1336,7 @@ p3pp	p3ppneg	pq26_ppnumber_udl_with_e_sign	neg	refuse
 p3pp	p3ppneg	pq27_undef_line	neg	refuse		
 p3pp	p3ppneg	pq28_define_file	neg	refuse		
 p3pp	p3ppneg	pq30_unterminated_call	neg	refuse		
-p3pp	p3ppneg	pq31_scope_redefinitions	neg	refuse		[cpp.replace]/2's own example; clang refuses it for a non-Microsoft target, its Microsoft mode accepts it
+p3pp	p3ppneg	pq31_scope_redefinitions	neg	refuse		[cpp.replace]/2's own example; clang refuses it for a non-Microsoft target, its Microsoft mode accepts it; cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); baselines say accepted
 l7a	cstdlib	abs_overload_types	pos	output	0	
 l7a	cstdlib	cstdlib_names	pos	output	0	
 l7a	cstdlib	quick_exit_handlers	pos	output	3	
@@ -2104,3 +2104,5 @@ p197	p197	am01_auto_main_with_a_trailing_int	pos	output	0
 p197	p197	nu01_a_library_macro_defined_again	pos	output	0	
 p197	p197neg	vn01_two_definitions_differing_by_a_volatile_parameter	neg	refuse		
 p198	p198	il01_inline_by_tis_and_gccs_spellings	pos	output	0	
+p199	p199	dc01_c_style_downcast_through_a_second_base	pos	output	0	
+p199	p199	ic01_constructor_template_inherited_through_two_levels	pos	output	0	

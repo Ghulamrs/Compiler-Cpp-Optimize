@@ -301,7 +301,9 @@ void Parser::topLevel(Program &program) {
     std::size_t scPos = peek().pos;
     const std::size_t specStart = at_;
     interruptAllowed_ = true;
+    implicitIntAllowed_ = true;
     const Type *base = specifiers(&sc, &quals);
+    implicitIntAllowed_ = false;
     interruptAllowed_ = false;
     if (quals.cregister) {
         // extern __cregister volatile unsigned int CSR, IER; - each name a control register, and no object made

@@ -53,6 +53,44 @@ bool Parser::parenHoldsTypeId() {
     return typeId;
 }
 
+// **`(D *)pb`, `(D &)*pb` and `DP(pb)`, B a base of D, are static_cast's downcast** ([expr.cast]/4 tries static_cast
+// before reinterpret_cast, and [expr.type.conv]/1 makes T(x) the cast (T)x; [expr.static.cast]/2 and /11): the pointer
+// walks back by the base's offset, as static_cast<D *> does. convert() knows only derived-to-base, so a C cast left the
+// B subobject's address unchanged (2.2, Fable 5.2's review of 2026-12-15). Null when it is no downcast, v untouched.
+ExprPtr Parser::cCastDowncast(ExprPtr &v, const Type *to, std::size_t pos) {
+    if (v->type() == nullptr || to->isRValueReference()) return ExprPtr();
+    {
+        const bool toPtr = to->isPointer() && v->type()->isPointer();
+        const bool toRef = to->isReference() && isGlvalue(*v);
+        const Type *dPointee = toPtr ? to->pointee() : toRef ? to->pointee() : nullptr;
+        const Type *bPointee = toPtr ? v->type()->pointee() : toRef ? v->type() : nullptr;
+        if (dPointee != nullptr && bPointee != nullptr &&
+            dPointee->unqualified()->isStructOrUnion() && bPointee->unqualified()->isStructOrUnion() &&
+            dPointee->unqualified() != bPointee->unqualified()) {
+            bool viaVirtual = false;
+            const int off = downcastOffset(dPointee, bPointee, &viaVirtual);
+            if (viaVirtual)
+                src_.fail(pos, "a cast of a '" + v->type()->describe() + "' to '" + to->describe() +
+                                   "' - the base is a virtual base, whose offset is not a constant; "
+                                   "'dynamic_cast' is the cast that asks the object");
+            if (off >= 0) {
+                if (toPtr) {
+                    ExprPtr r = downcastPointer(decay(std::move(v)), to, off);
+                    r->setDeclCategory(Expr::Category::Prvalue);
+                    return r;
+                }
+                ExprPtr addr(new Unary('&', std::move(v)));
+                addr->setType(types_.pointerTo(bPointee));
+                ExprPtr moved = downcastPointer(std::move(addr), types_.pointerTo(dPointee), off);
+                ExprPtr obj(new Unary('*', std::move(moved)));
+                obj->setType(dPointee);
+                return obj;
+            }
+        }
+    }
+    return ExprPtr();
+}
+
 ExprPtr Parser::castExpr() {
     // **`(T(2.5) == ...)` is not a cast to a function type**, and `(S::m) + 1` no cast at all.
     if (peek().is("(") && parenHoldsTypeId()) {
@@ -69,6 +107,7 @@ ExprPtr Parser::castExpr() {
         { OverloadTarget hold(*this, to); v = decay(castExpr()); }
         if (to->isVoid()) return ExprPtr(new Cast(to, std::move(v)));
         refuseUnrelatedClassCast(*v, to, openPos, "a cast");
+        if (ExprPtr down = cCastDowncast(v, to, openPos)) return down;
         // **`(const V &)q` and `(int &)k` name an lvalue of the referent**, [expr.cast]/4 - built on
         // addresses, which carries a base's offset, so the result is an operand, not a reference-typed value.
         if (to->isReference() && !to->isRValueReference() && v->type() != nullptr &&

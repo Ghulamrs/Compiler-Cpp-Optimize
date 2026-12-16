@@ -18,7 +18,6 @@ int alignTo(int n, int a) { return (n + a - 1) / a * a; }
 // identifier and the error lands on whatever follows it.
 const char *notYetSupported(const std::string &word) {
     static const char *const pending[] = {
-        "asm",
         "export"
     };
     for (const char *k : pending)
@@ -31,7 +30,8 @@ const char *notYetSupported(const std::string &word) {
 // two answers are different claims: one says the compiler cannot, one says not here.
 const char *implementedElsewhere(const std::string &word) {
     static const char *const elsewhere[] = {
-        "catch", "friend", "inline", "mutable", "namespace",
+        // `asm` since 1.96 ([dcl.asm]; 2.2 moved it here: `struct s { int asm; };` said "not supported yet")
+        "asm", "catch", "friend", "inline", "mutable", "namespace",
         "operator", "template", "using", "virtual"
     };
     for (const char *k : elsewhere)

@@ -819,6 +819,7 @@ ExprPtr Parser::functionalCast(const Type *to, std::size_t pos) {
             return c;
         }
         refuseUnrelatedClassCast(*v, to, pos, "a functional cast");
+        if (ExprPtr down = cCastDowncast(v, to, pos)) return down;
         return convert(std::move(v), types_.withoutConst(to), true);
     }();
     r->setDeclCategory(Expr::Category::Prvalue);

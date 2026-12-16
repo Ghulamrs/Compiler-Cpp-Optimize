@@ -875,12 +875,40 @@
 // winbond_spi_flash *to_winbond_spi_flash(...)`, stopped with "this declaration has no type"), as TI's cl6x, GCC and cl
 // take them; c90 1.15 takes the three in C.
 //
-// 2.2 (2026-12-15): the two lines' 2.0 and GRIDE's 2.1 brought together - std::nothrow named by no program, the
+// 2.2 (2026-12-15, this tree's line - C++Optimize 4fb794d8): the two lines' 2.0 and GRIDE's 2.1 brought together - std::nothrow named by no program, the
 // redefinition warning and NULL as GRIDE's 2.0 has them, and __inline and __inline__ as GRIDE's 2.1. Both lines had
 // written 2.0 for a different change, so the merge takes the next number (the user, 2026-12-15).
-#define CXX1_VERSION      "2.2"
-#define CXX1_SEAL_DATE    "15-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-2.2.dat"
+//
+// 2.2 (2026-12-15, GRIDE's line - GRIDE3 011cdf8): Fable 5.2's review of cpp11, c90 and shalimar over their last five versions (the user's scheduled
+// "review all the three compilers"). A C-style or functional cast from a base pointer or reference to a derived one,
+// `(D *)pb`, `(D &)*pb`, `DP(pb)`, is static_cast's downcast ([expr.cast]/4) and walks back by the base's offset - it
+// had left the base subobject's address unchanged, wrong code wherever the base is not the first (and every .c of a
+// C++ project is read as C++, where this is C's only cast). A constructor template inherited through two
+// using-declarations (`struct E : DCT { using DCT::DCT; }`, DCT's from CT) is found. cl's name for a function template
+// whose parameter is `volatile T` or `const T` at a pointer T keeps the qualifier, R, Q or S, as cl writes it. And
+// `int asm;` says asm cannot be a name, no longer that it is "not supported yet".
+//
+// 2.3 (2026-12-16): a macro defined again, differently, is a warning and the later definition is taken, as TI's
+// compilers do it - cl6x 8.2.2 (CCS 7.4), 8.3.13 and 8.5.0 LTS, all three on this machine, say "incompatible
+// redefinition of macro" and go on, and so does c90 - where 2.2 refused it ([cpp.replace]/2 permits either), so a
+// CCS source that builds with TI's compilers stopped here. The user: "Yes, as TI".
+//
+// 2.4 (2026-12-16, the full-scale audit's wrong code, the user: "Yes, fix the four"): at -O2 on the C6747 a pointer
+// stepped between two accesses (`*p = x; p++; *p ^= 1`) no longer leaves its address in a register nothing wrote -
+// forwardMoves took the step `*D++(4)` for the end of D's value and moved it onto the copy's source - and a remade
+// address (`&ar0[4]` in two blocks) is no longer taken from a register an address step had moved on (numberValues).
+// 31 of the audit's first 160 random programs had loaded or stored at address 0 or one word off; of its 58 kept ones 57
+// now give cl's output, the one left being its bit-field refusal (finding 8).
+// And a name that is also a register's - `extern "C" int B3(int)`, `int a4;` - is written ||B3||, TI's escape (cl6x
+// writes every C name so), where asm6x had read the register: B3(41) gave 41.
+//
+// 2.5 (2026-12-16): GRIDE's 2.2 to 2.4 brought onto this tree's 2.2, which already held both lines' 2.0 and GRIDE's
+// 2.1: std::nothrow named by no program, as this tree's 2.0 has it, and everything GRIDE's 2.2, 2.3 and 2.4 changed.
+// Both lines had written 2.2 for a different change, so the merge takes the next number, as for 2.2 (the user,
+// 2026-12-15).
+#define CXX1_VERSION      "2.5"
+#define CXX1_SEAL_DATE    "16-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-2.5.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

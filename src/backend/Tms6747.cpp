@@ -100,8 +100,19 @@ void Tms6747::movImm(const char *reg, long long value) {
 // A symbol as the assembler sees it. The parser names string literals
 // `.L.str.N`, GNU style; a leading dot reads as a directive, so it is dropped:
 // `L.str.N` beside the `L.` code labels, tiSpelling respelling the rest.
+// A name that is also a register's - a0 to a31, B0 to B31, any case, as asm6x reads a register: an extern "C"
+// function or a namespace-scope object, whose names are not mangled - is written ||name||, TI's escape for a
+// symbol (cl6x writes every C name so): `extern "C" int B3(int)` stays a function, its object's symbol B3.
+// Three tests that must stay equal: this one, c90's copy (Compiler-Ci\src\backend\Tms6747.cpp, registerLike) and
+// asm6x's reg_name (TI\ASM6x\src\c6x.cpp). A name asm6x comes to read as a register - SP, DP, FP - is added to all three.
+static bool registerLike(const std::string &s) {
+    if (s.size() < 2 || s.size() > 3 || (s[0] != 'A' && s[0] != 'B' && s[0] != 'a' && s[0] != 'b')) return false;
+    for (std::size_t i = 1; i < s.size(); i++) if (!std::isdigit(static_cast<unsigned char>(s[i]))) return false;
+    return std::atoi(s.c_str() + 1) <= 31;
+}
 std::string Tms6747::symName(const std::string &sym) {
-    return sym[0] == '.' ? sym.substr(1) : sym;
+    const std::string s = sym[0] == '.' ? sym.substr(1) : sym;
+    return registerLike(s) ? "||" + s + "||" : s;
 }
 
 // The TI assembler admits no dot inside a name, `$` it does: the finished text
@@ -131,6 +142,14 @@ static std::string tiSpelling(const std::string &text) {
 // The TI assembler takes an undefined name for an error unless it is
 // declared: the finished text is read once more, and every name it uses but
 // neither defines nor declares - printf, the helpers, the runtime - gets a .ref.
+// The end of a name written ||name|| at i, or 0.
+static std::size_t quotedAt(const std::string &line, std::size_t i) {
+    if (line.compare(i, 2, "||") != 0 || i + 2 >= line.size() || !(std::isalpha(static_cast<unsigned char>(line[i + 2])) || line[i + 2] == '_')) return 0;
+    std::size_t j = i + 2;
+    while (j < line.size() && (std::isalnum(static_cast<unsigned char>(line[j])) || line[j] == '_' || line[j] == '$')) j++;
+    return line.compare(j, 2, "||") == 0 ? j + 2 : 0;
+}
+
 static std::string tiExternals(const std::string &text) {
     std::set<std::string> defined, used;
     std::istringstream in(text);
@@ -138,7 +157,7 @@ static std::string tiExternals(const std::string &text) {
     while (std::getline(in, line)) {
         size_t cut = line.find(';');
         if (cut != std::string::npos) line.erase(cut);
-        if (line.compare(0, 2, "||") == 0) line = "\t" + line.substr(2);   // in a packet: not a label
+        if (line.compare(0, 2, "||") == 0 && !quotedAt(line, 0)) line = "\t" + line.substr(2);   // in a packet: not a label
         size_t first = line.find_first_not_of(" \t");
         if (first == std::string::npos) continue;
         bool label = first == 0;
@@ -150,6 +169,7 @@ static std::string tiExternals(const std::string &text) {
         for (size_t i = 0; i < line.size();) {
             char c = line[i];
             if (c == '"') { cut = line.find('"', i + 1); i = cut == std::string::npos ? line.size() : cut + 1; continue; }
+            if (std::size_t q = quotedAt(line, i)) { words.push_back(line.substr(i, q - i)); i = q; continue; }   // ||B3||, a symbol
             if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '$' && c != '.') { i++; continue; }
             size_t j = i;
             while (j < line.size() && (std::isalnum(static_cast<unsigned char>(line[j])) || line[j] == '_' ||
@@ -925,7 +945,7 @@ void Tms6747::emitExceptionTable(const Function &fn) {
         // No return address lies in a range without an instruction, and its length of 0 would end the list.
         if (wide && lines.noneBetween(c.begin, c.end)) continue;
         std::string len = "$EXTAB_SCOPE(" + c.end + ") - $EXTAB_SCOPE(" + c.begin + ")";
-        std::string off = "$EXTAB_SCOPE(" + c.begin + ") - $EXTAB_SCOPE(" + fn.symbol() + ") + 2";
+        std::string off = "$EXTAB_SCOPE(" + c.begin + ") - $EXTAB_SCOPE(" + symName(fn.symbol()) + ") + 2";
         if (c.terminate) {           // catch anything, and terminate: cl6x's scope over a cleanup pad
             t << scope << len << " + 1\n" << scope << off << "\n\t.ulong\t0\n\t.ulong\t0xfffffffe\n";
             continue;
@@ -945,7 +965,7 @@ void Tms6747::emitExceptionTable(const Function &fn) {
     // __cxa_call_unexpected - cl6x's row, with the offset's low bit set.
     const std::string fnEnd = "L." + fn.symbol() + ".fnend";
     if (states) {
-        t << scope << "$EXTAB_SCOPE(" << fnEnd << ") - $EXTAB_SCOPE(" << fn.symbol() << ")\n" << scope << "3\n"
+        t << scope << "$EXTAB_SCOPE(" << fnEnd << ") - $EXTAB_SCOPE(" << symName(fn.symbol()) << ")\n" << scope << "3\n"
           << "\t.ulong\t" << fn.exceptionSpec().size() << "\n";
         for (const std::string &type : fn.exceptionSpec()) t << "\t.ulong\t$EXTAB_RTTI(" << type << ")\n";
         t << "\t.symdepend\t\"__cxa_call_unexpected\", \".c6xabi.extab:" << fn.symbol() << "\"\n";
@@ -1902,7 +1922,7 @@ void Tms6747::visit(const Call &n) {
     if (inPlace != nullptr) { walkInPlace(*inPlace); return; }
     if (sret) localAddr(n.resultSlot(), shift != 0 ? "A4" : "A3", n.type()->size(target_), n.type()->align(target_));    // where the result goes
 
-    call(n.callee() != nullptr ? "B1" : n.symbol());
+    call(n.callee() != nullptr ? "B1" : symName(n.symbol()));
     closeArea();
     if (pair) { localAddr(n.resultSlot(), "A3", n.type()->size(target_), n.type()->align(target_)); storePair(n.type()->size(target_), n.type()->align(target_)); }
     if (sret || pair) localAddr(n.resultSlot(), "A4", n.type()->size(target_), n.type()->align(target_));    // the value: its address
@@ -2131,11 +2151,11 @@ void Tms6747::emitGlobal(const Global &g, Segment seg) {
     // An inline object - a vtable, a typeinfo, a template's static member -
     // is one object however many units define it: `.weak` in place of
     // `.global`, and zero-filled ones in .data by .space, not the .bss form.
-    if (g.isInline)       out_ << "\t.weak\t" << g.symbol << "\n";
-    else if (!g.isStatic) out_ << "\t.global " << g.symbol << "\n";
+    if (g.isInline)       out_ << "\t.weak\t" << symName(g.symbol) << "\n";
+    else if (!g.isStatic) out_ << "\t.global " << symName(g.symbol) << "\n";
 
     if (seg == Segment::Bss && !g.isInline) {
-        out_ << "\t.bss\t" << g.symbol << ", " << size << ", " << align << "\n";
+        out_ << "\t.bss\t" << symName(g.symbol) << ", " << size << ", " << align << "\n";
         return;
     }
     // **A scalar goes where TI's code can reach it through DP**: `.neardata`
@@ -2151,7 +2171,7 @@ void Tms6747::emitGlobal(const Global &g, Segment seg) {
     // is the label and not the block that ends up aligned. A pointer here is
     // a word.
     if (!g.prefixWord.empty()) out_ << "\t.word\t" << symName(g.prefixWord) << "\n";
-    out_ << g.symbol << ":\n";
+    out_ << symName(g.symbol) << ":\n";
     if (seg == Segment::Bss) { out_ << "\t.space\t" << size << "\n"; return; }
     int at = 0;
     for (const GlobalPiece &p : g.init) {
@@ -2352,7 +2372,7 @@ void Tms6747::emitVariables(const Function &fn) {
     // ASM6x ends a string at the next quote, so a literal operator's `operator"" _km` is `operator'' _km` here.
     std::string name = fn.name();
     for (char &c : name) if (c == '"') c = '\'';
-    out_ << "\t.dwtag\tDW_TAG_subprogram, DW_AT_name(\"" << name << "\"), DW_AT_low_pc(" << fn.symbol() << ")\n";
+    out_ << "\t.dwtag\tDW_TAG_subprogram, DW_AT_name(\"" << name << "\"), DW_AT_low_pc(" << symName(fn.symbol()) << ")\n";
     emitScope(fn, 0);
     out_ << "\t.dwendtag\n";
 }
@@ -2575,19 +2595,19 @@ void Tms6747::emitFunction(const Function &fn) {
 
     out_ << "\t.text\n";
     // an interrupt service routine: its entry at the name the program gave, the function itself after it
-    if (fn.interrupt() != 0) out_ << interruptEntry(fn.interruptEntry(), fn.symbol(), fn.isStatic(), fn.interrupt() == 2);
+    if (fn.interrupt() != 0) out_ << interruptEntry(symName(fn.interruptEntry()), symName(fn.symbol()), fn.isStatic(), fn.interrupt() == 2);
     // An inline definition may appear in several translation units, so the
     // linker keeps one rather than rejecting the rest: a weak definition,
     // `.weak` in place of `.global` for TI's assembler.
-    if (fn.isInline())       out_ << "\t.weak\t" << fn.symbol() << "\n";
-    else if (!fn.isStatic()) out_ << "\t.global " << fn.symbol() << "\n";
-    out_ << fn.symbol() << ":\n";
+    if (fn.isInline())       out_ << "\t.weak\t" << symName(fn.symbol()) << "\n";
+    else if (!fn.isStatic()) out_ << "\t.global " << symName(fn.symbol()) << "\n";
+    out_ << symName(fn.symbol()) << ":\n";
     // A second name for the same code (Function::alias): a label at the same
     // address, not a copy of the body.
     if (!fn.alias().empty()) {
-        if (fn.isInline())       out_ << "\t.weak\t" << fn.alias() << "\n";
-        else if (!fn.isStatic()) out_ << "\t.global " << fn.alias() << "\n";
-        out_ << fn.alias() << ":\n";
+        if (fn.isInline())       out_ << "\t.weak\t" << symName(fn.alias()) << "\n";
+        else if (!fn.isStatic()) out_ << "\t.global " << symName(fn.alias()) << "\n";
+        out_ << symName(fn.alias()) << ":\n";
     }
 
     int frame = frame_;
@@ -2667,7 +2687,7 @@ void Tms6747::emitFunction(const Function &fn) {
     for (const std::string &r : savedRegs()) if (r == "B3") calls = true;
     if (calls) anyExidx_ = true;
     if (calls)
-        out_ << "\t.sect\t\".c6xabi.exidx:.text\"\n\t.align\t4\n\t.ulong\t$EXIDX_FUNC(" << fn.symbol() << ")\n\t.ulong\t"
+        out_ << "\t.sect\t\".c6xabi.exidx:.text\"\n\t.align\t4\n\t.ulong\t$EXIDX_FUNC(" << symName(fn.symbol()) << ")\n\t.ulong\t"
              << (callSites().empty() && !states ? std::string(word) : "$EXIDX_EXTAB(\"__c6xabi_extab$" + fn.symbol() + "\")") << "\n\t.text\n";
 
     file_ += out_.str();

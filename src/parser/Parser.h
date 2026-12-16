@@ -1610,6 +1610,7 @@ private:
     ExprPtr cregisterWrite(const std::string &name, ExprPtr value, std::size_t pos);
     static bool isCregisterRead(const Expr &e, std::string &name);
     bool interruptAllowed_ = false;
+    bool implicitIntAllowed_ = false;   // 2.3: a namespace-scope name with no specifier before it is int (TI warns)
     std::map<std::string, int> interruptFns_;
 
     const Token &peek() const { return tokens_[at_]; }
@@ -3640,6 +3641,7 @@ private:
     int downcastOffset(const Type *derived, const Type *base, bool *viaVirtual) const;
     // `(D *)p` for a `B *p`: the pointer moved back by `off` bytes, a null kept null.
     ExprPtr downcastPointer(ExprPtr p, const Type *to, int off);
+    ExprPtr cCastDowncast(ExprPtr &v, const Type *to, std::size_t pos);
     // [over.match.list]'s second phase: the braces' elements as a constructor's arguments,
     // `args` filled from `in`; a copy-list-init refuses an `explicit` one; no element narrows.
     Signature listConstructor(const Type *plain, Init &in, std::vector<ExprPtr> &args,
