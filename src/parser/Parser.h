@@ -1612,6 +1612,15 @@ private:
     bool interruptAllowed_ = false;
     bool implicitIntAllowed_ = false;   // 2.3: a namespace-scope name with no specifier before it is int (TI warns)
     std::map<std::string, int> interruptFns_;
+    // interruptFns_ is keyed as the table of functions is: the plain name at the global namespace or with C
+    // linkage, the namespace before it otherwise - so that N::tick is not ::tick (the review of WP2.3).
+    std::string interruptKey(const std::string &name) const {
+        return cLinkage_ > 0 || namespaceStack_.empty() ? name : namespacePrefix() + name;
+    }
+    // Every direct call of a function with no arguments, by symbol: what parse() refuses if the function is, or
+    // later turns out to be, an interrupt service routine (C23).
+    std::vector<std::pair<std::string, std::size_t> > noArgumentCalls_;
+    void refuseInterruptCall(const std::string &symbol, std::size_t pos) const;
 
     const Token &peek() const { return tokens_[at_]; }
     const Token &peekAt(std::size_t n) const;
@@ -2313,6 +2322,13 @@ private:
     // its body reads them without a capture, [expr.prim.lambda]/12 (1.27).
     std::map<std::string, std::vector<Local> > closureConstants_;
     std::vector<Local> constantLocals() const;
+    // **A name the lambda did not capture** (2.5, C21): the automatics of the function a lambda was written in, by
+    // closure tag, and those of the body being read now - so that a body naming one is told it is not captured,
+    // [expr.prim.lambda]/11, rather than that it was not declared.
+    std::map<std::string, std::vector<std::string> > closureUncaptured_;
+    std::vector<std::string> uncaptured_;
+    std::vector<std::string> automaticNames() const;
+    void refuseUncaptured(const std::string &name, std::size_t pos);
     // Whether class scope declares the name, so that it hides a global of that name.
     bool classScopeDeclares(const std::string &name);
     bool hasOrdinaryMember(const Type *cls, const std::string &name);
@@ -3405,6 +3421,22 @@ private:
     }
     // ---- WS-C2 (review 2026-10-08): attributes read and ignored, [dcl.attr.grammar]/5 ----
     bool skipAttributes();
+    // 2.5 (C17): C99's and TI's pointer qualifier, read just after a '*' and ignored
+    bool consumeRestrict();
+    // A declarator that can hold no name - the type-id of a cast, a sizeof, a template argument, a new, an alias -
+    // so that `restrict` after its `*` can only be the qualifier (the review of WP2.3).
+    int abstractDeclarators_ = 0;
+    struct AbstractDeclarator {
+        Parser *p;
+        explicit AbstractDeclarator(Parser *pp) : p(pp) { p->abstractDeclarators_++; }
+        ~AbstractDeclarator() { p->abstractDeclarators_--; }
+        AbstractDeclarator(const AbstractDeclarator &) = delete;
+        AbstractDeclarator &operator=(const AbstractDeclarator &) = delete;
+    };
+    const Type *typeIdDeclarator(const Type *base) {
+        AbstractDeclarator noName(this);
+        return declarator(base, true).type;
+    }
     void skipTypeAttributes(const char *what);
     void skipBalanced();
     bool attributedDeclarationAhead();
@@ -3486,7 +3518,10 @@ private:
     ExprPtr expr();
     ExprPtr assign();
     ExprPtr assignFrom(ExprPtr n);
-    ExprPtr takeAssigned(ExprPtr &n);
+    ExprPtr takeAssigned(ExprPtr &n, bool bitFieldToo = true);
+    // An operation on an lvalue `?:` or comma that names a bit-field, done to the arm or the right operand that
+    // names it, since the bit-field has no address to go through (2.5, the full-scale audit's C8)
+    ExprPtr throughBitField(ExprPtr target, const std::function<ExprPtr(ExprPtr)> &apply);
     ExprPtr builtinOperand(ExprPtr v, std::size_t pos);
     ExprPtr afterAssigned(ExprPtr first, ExprPtr r);
     ExprPtr conditional();

@@ -1,3 +1,3 @@
 # the words cpp11 must say, one regular expression a line, each matched by some line of what it said
-# known-failing: the full-scale audit of 2026-12-16, C21 - cpp11 2.3 says "'x' was not declared" and a second error after it; WP2.3 (cpp11 2.5) flips this
+# known-failing: the full-scale audit of 2026-12-16, C21 - cpp11 2.3 said "'x' was not declared" and a second error after it. Since cpp11 2.5 (WP2.3) the words are right, but cpp11 2.6 still says a second error at 7:12 ("this function's return type is 'int' and this is 'void'": the lambda's return type taken as void after the error in its body)
 'x' is not captured by this lambda

@@ -37,6 +37,7 @@ bool Parser::parenHoldsTypeId() {
             Trial trial(this);
             StorageClass psc;
             const Type *pt = specifiers(&psc);
+            AbstractDeclarator noName(this);                 // `(int *restrict)p`: restrict is no name here
             const Declared d = declarator(pt, true);
             const Type *dt = d.type;
             // **`(T())` is a type-id only where a cast could follow** - [dcl.ambig.res]/2 as clang
@@ -98,7 +99,7 @@ ExprPtr Parser::castExpr() {
         at_++;
         StorageClass sc;
         const Type *to = specifiers(&sc);
-        to = declarator(to, true).type;
+        to = typeIdDeclarator(to);
         if (to->isFunction() || endsInEmptyCall())
             src_.fail(openPos, "a cast to a function type is ill-formed - [expr.cast]/4 has "
                                "no conversion to one; cast to a pointer to function");
@@ -829,16 +830,70 @@ static const Assign *assignedBy(const Expr &e) {
 
 // Where `n` is such an lvalue and its operand can be named twice - it has no effects of its own - `n` becomes
 // that operand named again, and what is returned is to be evaluated first. Null, and `n` as it was, otherwise.
-ExprPtr Parser::takeAssigned(ExprPtr &n) {
+// A bit-field target is taken too (2.5, C8: `(s.a = 3) = 9`, `++(++s.b)` were refused), but not for `&`, which
+// asks for bitFieldToo false and so meets the bit-field's own refusal.
+ExprPtr Parser::takeAssigned(ExprPtr &n, bool bitFieldToo) {
     const Assign *as = assignedBy(*n);
     if (as == nullptr) return nullptr;
-    if (const MemberAccess *m = dynamic_cast<const MemberAccess *>(&as->target()))
-        if (m->isBitField()) return nullptr;
+    if (!bitFieldToo)
+        if (const MemberAccess *m = dynamic_cast<const MemberAccess *>(&as->target()))
+            if (m->isBitField()) return nullptr;
     ExprPtr again = clonePure(as->target());
     if (!again) return nullptr;
     ExprPtr first = std::move(n);
     n = std::move(again);
     return first;
+}
+
+// **A bit-field named by an lvalue that is not a member access** ([expr.cond]/4, [expr.comma], [expr.ass]/1):
+// `c ? s.a : s.b`, `(s.d, s.a)`, `(s.a = 3)`. Each is an lvalue that has no address, so reading it is done arm by arm
+// by value, and writing it is the write done to the arm that names it (2.5, C8; 2.4 said "codegen: 'a' is a
+// bit-field and has no address", with no line).
+bool designatesBitField(const Expr &e) {
+    if (const MemberAccess *m = dynamic_cast<const MemberAccess *>(&e)) return m->isBitField();
+    if (const Conditional *c = dynamic_cast<const Conditional *>(&e))
+        return c->declCategory() == Expr::Category::Lvalue &&
+               (designatesBitField(c->thenArm()) || designatesBitField(c->elseArm()));
+    if (const Comma *c = dynamic_cast<const Comma *>(&e)) return designatesBitField(c->right());
+    if (const Assign *a = dynamic_cast<const Assign *>(&e))
+        return a->declCategory() == Expr::Category::Lvalue && designatesBitField(a->target());
+    return false;
+}
+
+// An arm of a `?:` that is itself such an lvalue - a `?:` with a bit-field arm, or an assignment to a bit-field -
+// which isLvalue, asking for something with an address, does not count (the review of WP2.3: `(c ? (d ? s.a : s.b)
+// : s.a) = 2` was "not something that can be assigned to", where the same with ints compiled).
+static bool bitFieldLvalue(const Expr &e) {
+    if (dynamic_cast<const Conditional *>(&e) == nullptr && dynamic_cast<const Assign *>(&e) == nullptr) return false;
+    return e.declCategory() == Expr::Category::Lvalue && designatesBitField(e);
+}
+
+ExprPtr Parser::throughBitField(ExprPtr target, const std::function<ExprPtr(ExprPtr)> &apply) {
+    if (Conditional *c = dynamic_cast<Conditional *>(target.get()))
+        if (c->declCategory() == Expr::Category::Lvalue) {
+            ExprPtr cond = c->takeCond();
+            ExprPtr a = throughBitField(c->takeThen(), apply);
+            ExprPtr b = throughBitField(c->takeElse(), apply);
+            const Type *t = a->type();
+            const Expr::Category category = a->declCategory() == Expr::Category::Lvalue &&
+                                             b->declCategory() == Expr::Category::Lvalue
+                                           ? Expr::Category::Lvalue : Expr::Category::Natural;
+            ExprPtr n(new Conditional(std::move(cond), std::move(a), std::move(b)));
+            n->setType(t);
+            n->setDeclCategory(category);
+            return n;
+        }
+    if (Comma *c = dynamic_cast<Comma *>(target.get())) {
+        ExprPtr left = c->takeLeft();
+        ExprPtr right = throughBitField(c->takeRight(), apply);
+        const Type *t = right->type();
+        const Expr::Category category = right->declCategory();
+        ExprPtr n(new Comma(std::move(left), std::move(right)));
+        n->setType(t);
+        n->setDeclCategory(category);
+        return n;
+    }
+    return apply(std::move(target));
 }
 
 // `first`, then `r`: the value, type and category are r's.
@@ -853,6 +908,15 @@ ExprPtr Parser::afterAssigned(ExprPtr first, ExprPtr r) {
 }
 
 ExprPtr Parser::incDec(ExprPtr target, bool increment, bool prefix, std::size_t pos) {
+    // `++(c ? s.a : s.b)` is `c ? ++s.a : ++s.b`, and `(s.d, s.a)++` is `(s.d, s.a++)` (2.5, C8)
+    if ((dynamic_cast<const Conditional *>(target.get()) || dynamic_cast<const Comma *>(target.get())) &&
+        designatesBitField(*target))
+        return throughBitField(std::move(target), [&](ExprPtr arm) {
+            // the prefix form is an lvalue ([expr.pre.incr]/1), so that `++(++(c ? s.a : s.b))` goes on (the review)
+            ExprPtr r = incDec(std::move(arm), increment, prefix, pos);
+            if (prefix && dynamic_cast<const Assign *>(r.get())) r->setDeclCategory(Expr::Category::Lvalue);
+            return r;
+        });
     if (ExprPtr first = takeAssigned(target)) {
         ExprPtr r = incDec(std::move(target), increment, prefix, pos);
         if (prefix && dynamic_cast<const Assign *>(r.get())) r->setDeclCategory(Expr::Category::Lvalue);
@@ -1123,6 +1187,17 @@ ExprPtr Parser::conditional() {
 
     // **[expr.cond]/4: both arms glvalues of one type, and the `?:` is one
     // too.**
+    if (ta == tb && (isLvalue(*a) || bitFieldLvalue(*a)) && (isLvalue(*b) || bitFieldLvalue(*b)) &&
+        (designatesBitField(*a) || designatesBitField(*b))) {
+        // An arm that names a bit-field has no address to choose (2.5, C8): the `?:` is read arm by arm by value,
+        // and marked an lvalue, which an assignment or `++` takes apart and does to the arm that is chosen.
+        a = guardArm(std::move(a), tempsBeforeA, tempsAfterA);
+        b = guardArm(std::move(b), tempsAfterA, tempsAfterB);
+        ExprPtr n(new Conditional(std::move(cond), std::move(a), std::move(b)));
+        n->setType(ta);
+        n->setDeclCategory(Expr::Category::Lvalue);
+        return n;
+    }
     if (ta == tb && isLvalue(*a) && isLvalue(*b)) {
         const Type *ptr = types_.pointerTo(ta);
         ExprPtr at(new Unary('&', std::move(a)));
@@ -1284,6 +1359,49 @@ ExprPtr Parser::assign() {
         }
     }
     static const char *const kAssigning[] = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=" };
+    // **`(c ? s.a : s.b) = v` and `(s.d, s.a) += v`** (2.5, C8): the value is worked out once, into a slot, and
+    // the assignment done to the arm, or the right operand, that names the bit-field - `c ? (s.a = t) : (s.b = t)`.
+    if ((dynamic_cast<const Conditional *>(n.get()) || dynamic_cast<const Comma *>(n.get())) && designatesBitField(*n))
+        for (const char *op : kAssigning)
+            if (peek().is(op)) {
+                const std::size_t pos = peek().pos;
+                at_++;
+                ExprPtr value = decay(assign());
+                const Type *held = value->type()->unqualified();
+                const int slot = allocateFrameSlot(held);
+                const std::string name = ".bv" + std::to_string(refTemps_++);
+                ExprPtr keep(Var::local(name, slot));
+                keep->setType(held);
+                ExprPtr save(new Assign(std::move(keep), std::move(value)));
+                save->setType(held);
+                static const struct { const char *tok; BinOp op; } kCompound[] = {
+                    { "+=", BinOp::Add }, { "-=", BinOp::Sub }, { "*=", BinOp::Mul }, { "/=", BinOp::Div },
+                    { "%=", BinOp::Mod }, { "&=", BinOp::BitAnd }, { "|=", BinOp::BitOr }, { "^=", BinOp::BitXor },
+                    { "<<=", BinOp::Shl }, { ">>=", BinOp::Shr } };
+                ExprPtr done = throughBitField(std::move(n), [&](ExprPtr arm) -> ExprPtr {
+                    ExprPtr first = takeAssigned(arm);
+                    ExprPtr v(Var::local(name, slot));
+                    v->setType(held);
+                    ExprPtr r;
+                    for (const auto &c : kCompound)
+                        if (std::strcmp(op, c.tok) == 0) r = compound(c.op, std::move(arm), std::move(v), pos);
+                    if (!r) {
+                        requireAssignable(*arm, pos, "the left of '='");
+                        const Type *to = arm->type();
+                        checkAssignable(*v, to, pos, "the left of '='");
+                        r.reset(new Assign(std::move(arm), convert(std::move(v), to)));
+                        r->setType(to);
+                    }
+                    if (dynamic_cast<const Assign *>(r.get())) r->setDeclCategory(Expr::Category::Lvalue);
+                    return afterAssigned(std::move(first), std::move(r));
+                });
+                const Type *t = done->type();
+                const Expr::Category category = done->declCategory();
+                ExprPtr both(new Comma(std::move(save), std::move(done)));
+                both->setType(t);
+                both->setDeclCategory(category);
+                return both;
+            }
     for (const char *op : kAssigning)
         if (peek().is(op)) {
             if (ExprPtr first = takeAssigned(n)) return afterAssigned(std::move(first), assignFrom(std::move(n)));

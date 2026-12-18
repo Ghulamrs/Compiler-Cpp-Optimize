@@ -21,6 +21,9 @@ bool isLvalue(const Expr &e);
 // Does it name an object, lvalue or xvalue alike?
 bool isGlvalue(const Expr &e);
 
+// Does it name a bit-field - a bit-field member, or an lvalue `?:`, comma or assignment that ends in one (2.5)?
+bool designatesBitField(const Expr &e);
+
 // Is this an lvalue as the object of a member call - not a temporary, not what a move hands over?
 bool objectIsLvalue(const Expr &e);
 

@@ -1289,7 +1289,7 @@ ExprPtr Parser::dynamicCast(std::size_t pos) {
     expect("<");
     StorageClass sc;
     const Type *to = specifiers(&sc);
-    to = declarator(to, true).type;
+    to = typeIdDeclarator(to);
     if (!atClosingAngle())
         src_.fail(peek().pos, "expected '>' to close 'dynamic_cast<'");
     takeClosingAngle();
@@ -1979,7 +1979,11 @@ ExprPtr Parser::newExpression(std::size_t pos) {
     for (;;) {
         if (consume("*")) {
             made = types_.pointerTo(made);
-            while (peek().is("const")) { at_++; made = types_.withConst(made); }
+            for (;;) {
+                if (peek().is("const")) { at_++; made = types_.withConst(made); continue; }
+                AbstractDeclarator noName(this);        // `new int *restrict[n]` (2.5): read and ignored
+                if (!consumeRestrict()) break;
+            }
             continue;
         }
         break;
@@ -3025,7 +3029,7 @@ ExprPtr Parser::typeidExpression(std::size_t pos) {
     const std::vector<Alive> savedAlive = alive_;
     if ([this] { std::size_t save = at_; bool t = atTypeName(); at_ = save; return t; }()) {
         StorageClass sc;
-        named = declarator(specifiers(&sc), true).type;
+        named = typeIdDeclarator(specifiers(&sc));
     } else {
         operand = expr();
     }

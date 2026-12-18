@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 2.5, sealed 16-12-2026
+Release seal, version 2.6, sealed 16-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 228 files, seal C1F92E1C
+CRC32  size  file - 234 files, seal 56F1BA2F
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -31,6 +31,7 @@ A1ACDBA7       491  include/cfenv
 548F5FE2     31641  include/cmath
 470BC778     12734  include/codecvt
 DD7E11BB     13551  include/complex
+A096A8F1       174  include/complex.h
 601DE302      5925  include/condition_variable
 DA7E4C05       238  include/csetjmp
 0206D291       276  include/csignal
@@ -77,11 +78,13 @@ B665E57A     10990  include/scoped_allocator
 6D900E9E     13145  include/set
 7F42F0E4     10379  include/sstream
 EE02951E      3048  include/stack
+8149A4F1       254  include/stdalign.h
 A8EAA198      4233  include/stdexcept
 B8A9AC34      6602  include/streambuf
 21CE3DA7     46275  include/string
 C2E7B58B      9544  include/strstream
 26EF5C7E     13804  include/system_error
+E4294BDF       220  include/tgmath.h
 66294E4F      6474  include/thread
 FA06CC8D     17886  include/tuple
 58EDF61E     24695  include/type_traits
@@ -100,6 +103,7 @@ E98C14D1      8407  lib/errno.h
 AD18BFBA      3740  lib/fenv.h
 9CA6E4D5      4168  lib/float.h
 42AFDA76      7480  lib/inttypes.h
+9B3BFEBF       494  lib/iso646.h
 5CDA82F0      3113  lib/limits.h
 5DB73F34      2690  lib/locale.h
 1A2D60CC      8340  lib/math.h
@@ -107,6 +111,7 @@ AD18BFBA      3740  lib/fenv.h
 D9AF47A1      6784  lib/setjmp.h
 45F326F2      1948  lib/signal.h
 A1A24460      4368  lib/stdarg.h
+25F4F781       673  lib/stdbool.h
 DCF4F1AE      4078  lib/stddef.h
 D2A2C777      5245  lib/stdint.h
 97289446      9572  lib/stdio.h
@@ -125,8 +130,8 @@ E0710D14      1922  lib/win/malloc.h
 9922431B       628  lib/win/process.h
 52EC9C34      7802  lib/win/windows.h
 E2176CD4      1544  src/Abi.h
-A147B18D     35117  src/Ast.h
-D52EA13C     89352  src/Driver.cpp
+4BE1FFFE     35592  src/Ast.h
+DAE23638     89869  src/Driver.cpp
 7E73B7E6      5163  src/Driver.h
 747E4556     31591  src/Lexer.cpp
 6388B39D      3658  src/Lexer.h
@@ -135,30 +140,31 @@ D52EA13C     89352  src/Driver.cpp
 BB4624FA       509  src/Name.h
 EEFD6CD6      3649  src/Operator.cpp
 4B20043D      1208  src/Operator.h
-306787C9     85236  src/Preprocessor.cpp
+583A7296     85541  src/Preprocessor.cpp
 24CAABDD      9027  src/Preprocessor.h
-9C8E26B7     12170  src/Source.cpp
+1E15B4D7     12378  src/Source.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-132DB36D     89422  src/Version.h
+CC66FE6A     93117  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
-83334201      3112  src/backend/Backend.h
+1D66955D      3405  src/backend/Backend.h
 C93B1C19     14069  src/backend/CodeView.cpp
 FB874AF5      2333  src/backend/CodeView.h
 703DCA48      9821  src/backend/CodeViewTypes.cpp
 3AD9C10E      2038  src/backend/CodeViewTypes.h
 277BCDF6     17188  src/backend/Dwarf.cpp
 DEE419EB      1870  src/backend/Dwarf.h
-7F6C5C30     71656  src/backend/Masm.cpp
-0D012092     10014  src/backend/Masm.h
+E7D71521     78347  src/backend/Masm.cpp
+2A715C11     10364  src/backend/Masm.h
+1E20846B     20259  src/backend/MasmReservedWords.inc
 DA89B51D     24992  src/backend/Spelling.cpp
 54802D48     19052  src/backend/Spelling.h
 F065BCB0    146521  src/backend/Tms6747.cpp
 0C1CC5EE     18069  src/backend/Tms6747.h
-15C1EB99     30104  src/backend/Walker.cpp
+1069F95E     30203  src/backend/Walker.cpp
 A146420B     13038  src/backend/Walker.h
 32EB5BC5    121603  src/backend/X86_64Linux.cpp
 ED34EF14     16490  src/backend/X86_64Linux.h
@@ -213,23 +219,23 @@ F230FE47      6878  src/optimizer/OptTable.cpp
 4334499F     12391  src/optimizer/Optimizer.cpp
 85291A37      6936  src/optimizer/Optimizer.h
 9416D435     71657  src/parser/Parser.cpp
-6AB03591    230778  src/parser/Parser.h
+BC29A911    233188  src/parser/Parser.h
 60149FAB    347503  src/parser/ParserClass.cpp
-E191D331     77092  src/parser/ParserConst.cpp
-F2C5F929     24217  src/parser/ParserDependent.cpp
-3E074D74    210348  src/parser/ParserExpr.cpp
-F30277E7     73869  src/parser/ParserExprCall.cpp
-F8985910     38223  src/parser/ParserExprLambda.cpp
-C9A583DA    160473  src/parser/ParserExprNew.cpp
+370AAC67     77124  src/parser/ParserConst.cpp
+B2AE0909     24192  src/parser/ParserDependent.cpp
+313C9BB7    211673  src/parser/ParserExpr.cpp
+6128A02C     74679  src/parser/ParserExprCall.cpp
+A95284C2     40438  src/parser/ParserExprLambda.cpp
+4FE82801    160668  src/parser/ParserExprNew.cpp
 29F679CD    106533  src/parser/ParserInit.cpp
-088DCE4D      1470  src/parser/ParserInternal.h
-DEA57B8C     74833  src/parser/ParserOperator.cpp
-1CC62245    119283  src/parser/ParserOverload.cpp
-8B301488    169147  src/parser/ParserStmt.cpp
-9394C8E2    373774  src/parser/ParserTemplate.cpp
-4A970C65    164736  src/parser/ParserTopLevel.cpp
-F6B993D5     31474  src/parser/ParserTraits.cpp
-70B133D4    208234  src/parser/ParserType.cpp
+BCA7988F      1627  src/parser/ParserInternal.h
+2DF2D24C     82217  src/parser/ParserOperator.cpp
+809F12DA    119321  src/parser/ParserOverload.cpp
+D5825746    170113  src/parser/ParserStmt.cpp
+607B2F03    373831  src/parser/ParserTemplate.cpp
+21376AFF    167063  src/parser/ParserTopLevel.cpp
+09D0308D     31464  src/parser/ParserTraits.cpp
+E28FEC1D    209994  src/parser/ParserType.cpp
 F231CBCA     39321  src/parser/ParserVtable.cpp
 ------------------------------------------------------------------
-Sealed on 16-12-2026
+Sealed on 18-12-2026

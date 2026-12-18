@@ -5,6 +5,7 @@
 #include "X86_64Linux.h"
 
 #include <iosfwd>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -132,6 +133,12 @@ private:
     std::set<std::string> tlsWords_;
     // Keywords this file writes and defines a symbol by, renamed and warned about once (1.30).
     std::set<std::string> renamed_;
+    // What the whole file decides (2.6, see mangle): the words the text writes as they are, and each C name's
+    // spelling once it is settled.
+    std::set<std::string> written_;
+    std::map<std::string, std::string> spelt_;
+    std::string spelt(const std::string &name);
+    std::string settled(const std::string &text);
     // Referenced inside a SECTIONREL expression, which ml64 refuses to add to a `:PROC` (A2102).
     std::set<std::string> referencedData_;
 

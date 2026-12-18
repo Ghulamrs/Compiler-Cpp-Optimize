@@ -1310,7 +1310,7 @@ p3pp	p3pp	pp42_function_like_name_without_call	pos	output	0
 p3pp	p3ppneg	pq01_macro_redefined_differently	neg	warn		cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); judged "warned": accepted with a warning, a class of its own (the full-scale audit of 2026-12-16, C24)
 p3pp	p3ppneg	pq02_macro_redefined_white_space	neg	warn		cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); judged "warned": accepted with a warning, a class of its own (the full-scale audit of 2026-12-16, C24)
 p3pp	p3ppneg	pq03_function_macro_redefined_parameter	neg	warn		[cpp.replace]/2's own example; clang refuses it for a non-Microsoft target, its Microsoft mode accepts it; cpp11 2.3: a warning and the later definition taken, as TI cl6x 8.2.2/8.3.13/8.5.0 and cl do (a diagnostic, [intro.compliance]); judged "warned": accepted with a warning, a class of its own (the full-scale audit of 2026-12-16, C24)
-p3pp	p3ppneg	pq04_object_macro_no_white_space	neg	refuse		
+p3pp	p3ppneg	pq04_object_macro_no_white_space	neg	warn		cpp11 2.5: a warning, the macro being what follows the name, as TI cl6x 8.2.2/8.3.13/8.5.0 take it (cl refuses, C2008); baselines say accepted
 p3pp	p3ppneg	pq05_undef_extra_tokens	neg	refuse		
 p3pp	p3ppneg	pq06_endif_extra_tokens	neg	refuse		
 p3pp	p3ppneg	pq07_include_extra_tokens	neg	refuse		
@@ -2109,12 +2109,34 @@ p199	p199	ic01_constructor_template_inherited_through_two_levels	pos	output	0
 a1216	a1216	c1_stepped_pointer	pos	output	0	the full-scale audit of 2026-12-16, C1: fixed in cpp11 2.4 - must pass, on the C6747 at -O2 above all
 a1216	a1216	c2_long_long_subscript	pos	output	0	the full-scale audit of 2026-12-16, C2: c90's fault (mended in 1.19); cpp11 was right, a guard
 a1216	a1216	c3_register_names	pos	output	0	the full-scale audit of 2026-12-16, C3: fixed in cpp11 2.4 and asm6x 1.9 - must pass on the C6747
-a1216	a1216	c4_assembler_words	pos	output	0	the full-scale audit of 2026-12-16, C4: KNOWN FAILING (asm-fail) on x86_64-windows until WP2.4, cpp11 2.6; passes on the C6747
-a1216	a1216	c7_array_arrow	pos	output	0	the full-scale audit of 2026-12-16, C7: KNOWN FAILING (refused) until WP2.3, cpp11 2.5
-a1216	a1216	c8_bitfield_conditional	pos	output	0	the full-scale audit of 2026-12-16, C8: KNOWN FAILING (refused) until WP2.3, cpp11 2.5
-a1216	a1216	c13_function_typedef_list	pos	output	0	the full-scale audit of 2026-12-16, C13: KNOWN FAILING (refused) until WP2.3, cpp11 2.5
-a1216	a1216	c16_c_headers	pos	output	0	the full-scale audit of 2026-12-16, C16: KNOWN FAILING (refused) until WP2.3, cpp11 2.5
-a1216	a1216	c17_restrict	pos	output	0	the full-scale audit of 2026-12-16, C17: __restrict, the spelling cl takes in C++; KNOWN FAILING (refused) until WP2.3, cpp11 2.5
-a1216	a1216	c15a_define_no_space	neg	warn		the full-scale audit of 2026-12-16, C15 fault A: [cpp.replace]/3 owes a diagnostic; to be a warning as cl6x gives; KNOWN FAILING (refused, an error) until WP2.3, cpp11 2.5
+a1216	a1216	c4_assembler_words	pos	output	0	the full-scale audit of 2026-12-16, C4: mended on x86_64-windows in WP2.4, cpp11 2.6; it always passed on the C6747
+a1216	a1216	c7_array_arrow	pos	output	0	the full-scale audit of 2026-12-16, C7: mended in WP2.3, cpp11 2.5
+a1216	a1216	c8_bitfield_conditional	pos	output	0	the full-scale audit of 2026-12-16, C8: mended in WP2.3, cpp11 2.5
+a1216	a1216	c13_function_typedef_list	pos	output	0	the full-scale audit of 2026-12-16, C13: mended in WP2.3, cpp11 2.5
+a1216	a1216	c16_c_headers	pos	output	0	the full-scale audit of 2026-12-16, C16: mended in WP2.3, cpp11 2.5
+a1216	a1216	c17_restrict	pos	output	0	the full-scale audit of 2026-12-16, C17: __restrict, the spelling cl takes in C++; mended in WP2.3, cpp11 2.5
+a1216	a1216	c15a_define_no_space	neg	warn		the full-scale audit of 2026-12-16, C15 fault A: [cpp.replace]/3 owes a diagnostic; to be a warning as cl6x gives; mended in WP2.3, cpp11 2.5
 a1216	a1216	c21_lambda_not_captured	neg	refuse		the full-scale audit of 2026-12-16, C21: refused as it must be; the words are diagnostics\dg10's
-a1216	a1216	c23_interrupt_called	neg	refuse		the full-scale audit of 2026-12-16, C23: a call of an interrupt function; KNOWN FAILING (accepted) until WP2.3, cpp11 2.5
+a1216	a1216	c23_interrupt_called	neg	refuse		the full-scale audit of 2026-12-16, C23: a call of an interrupt function; mended in WP2.3, cpp11 2.5
+p205	p205	ar01_arrow_on_an_array_and_an_array_member	pos	output	0	
+p205	p205	bf01_bit_field_arms_of_conditional_and_comma	pos	output	0	cl refuses the two postfix forms (C2106); its build reads them as the equivalent per-arm forms
+p205	p205	bf02_const_reference_to_a_bit_field_lvalue	pos	output	0	
+p205	p205	bf03_nested_mixed_and_chained_bit_field_conditionals	pos	output	0	cl refuses most forms (C2106) and clang cannot compile them; its build does each to the arm chosen, and the values are checked by hand
+p205	p205	ft01_functions_declared_through_a_function_typedef	pos	output	0	
+p205	p205	hd01_stdbool_iso646_complex_tgmath_stdalign	pos	output	0	expected from cl /std:c++17, whose complex.h and tgmath.h include <complex> and <cmath> from C++17 on
+p205	p205	pp01_no_white_space_after_a_macro_name	pos	output	0	TI extension: cl refuses (C2008); the output is cl6x 8.2.2/8.3.13/8.5.0 reading NAME as =5, with their warning
+p205	p205	rs01_restrict_qualifiers_read_and_ignored	pos	output	0	cl reads restrict through #define restrict __restrict
+p205	p205	rs02_restrict_stays_a_name	pos	output	0	restrict as a function, parameter, variable and member name: ISO C++, as cl; TI cl6x 8.2.2/8.3.13/8.5.0 refuse (restrict is their keyword)
+p205	p205	rs03_restrict_in_type_ids_and_declarators	pos	output	0	cl reads restrict through #define restrict __restrict; cl6x 8.3.13/8.5.0 accept every form here
+p205	p205neg	bf01_reference_to_a_bit_field_through_a_conditional	neg	refuse		
+p205	p205neg	bf02_reference_to_an_assigned_bit_field	neg	refuse		
+p205	p205neg	bf03_address_of_a_bit_field_through_a_conditional	neg	refuse		
+p205	p205neg	bf04_sizeof_a_bit_field_through_a_conditional	neg	refuse		cl accepts it (4); clang refuses
+p205	p205neg	ir01_an_interrupt_function_called_directly	neg	refuse		TI extension: interrupt
+p205	p205neg	ir02_an_interrupt_function_called_before_it_is_declared_so	neg	refuse		TI extension: interrupt
+p205	p205neg	lc01_a_local_the_lambda_did_not_capture	neg	refuse		
+q206	masm	an01_assembler_words_as_extern_c_names	pos	output	0	cpp11 2.6 (WP2.4, C4): ml64 and GRIDE's masm; cl /EHsc gives the expected output
+q206	masm	an02_assembler_words_the_first_list_missed	pos	output	0	cpp11 2.6 (the review of WP2.4): jnz, setz, fwait, _bss, section, Option and option, lock with no atomics; cl /EHsc gives the expected output
+q206	masm	an03_register_names_as_extern_c_names	pos	output	0	cpp11 2.6 (Q3, as the user decided it): registers other than xmm0-xmm15 are names like any other word; cl /EHsc gives the expected output
+q206	masmneg	an01_register_names_as_extern_c_names	neg	refuse		cpp11 2.6 (Q3): xmm0-xmm15 refused, Windows only - the C6747's assembler takes them
+q206	masmneg	an02_xmm15_alone_as_an_extern_c_name	neg	refuse		cpp11 2.6 (Q3, the review of its commit): xmm15 alone, the upper edge of the refusal; Windows only - the C6747's assembler takes it

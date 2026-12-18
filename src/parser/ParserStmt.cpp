@@ -223,6 +223,19 @@ StmtPtr Parser::declarationBody() {
             declareFunction(d.name, returns, params, variadic, false, d.pos);
             continue;
         }
+        // `F h1, h2;` in a block, F a function typedef: functions declared, as at file scope ([dcl.fct]/10; 2.5,
+        // the full-scale audit's C13 - 2.4 took h1 for an object and said "target: no size for this type yet")
+        if (d.type->isFunction() && d.paramsAt == 0 && !peek().is("(")) {
+            if (sc == StorageStatic)
+                src_.fail(d.pos, "'" + d.name + "' is a function declared inside a block, and such a declaration is "
+                                 "always extern - drop the 'static' or move it to file scope");
+            if (peek().is("=") || peek().is("{"))
+                src_.fail(d.pos, "'" + d.name + "' is a function, declared through a typedef, and cannot be "
+                                 "initialised or defined here");
+            std::vector<const Type *> ps(d.type->params());
+            declareFunction(d.name, d.type->returns(), ps, d.type->isVariadicFn(), false, d.pos);
+            continue;
+        }
         if (mentionsDeduced(d.type)) {
             d.type = deduceAuto(d.type, d.name, d.pos);
             checkOneDeducedType(deducedSoFar, lastDeducedAuto_, d.name, d.pos);

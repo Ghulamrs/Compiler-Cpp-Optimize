@@ -392,7 +392,7 @@ ExprPtr Parser::staticCast(std::size_t pos) {
     expect("<");
     StorageClass sc;
     const Type *to = specifiers(&sc);
-    to = declarator(to, true).type;
+    to = typeIdDeclarator(to);
     if (!atClosingAngle())
         src_.fail(peek().pos, "expected '>' to close 'static_cast<'");
     takeClosingAngle();
@@ -606,7 +606,7 @@ ExprPtr Parser::constCast(std::size_t pos) {
     expect("<");
     StorageClass sc;
     const Type *to = specifiers(&sc);
-    to = declarator(to, true).type;
+    to = typeIdDeclarator(to);
     if (!atClosingAngle())
         src_.fail(peek().pos, "expected '>' to close 'const_cast<'");
     takeClosingAngle();
@@ -657,7 +657,7 @@ ExprPtr Parser::reinterpretCast(std::size_t pos) {
     expect("<");
     StorageClass sc;
     const Type *to = specifiers(&sc);
-    to = declarator(to, true).type;
+    to = typeIdDeclarator(to);
     if (!atClosingAngle())
         src_.fail(peek().pos, "expected '>' to close 'reinterpret_cast<'");
     takeClosingAngle();
@@ -1409,7 +1409,7 @@ ExprPtr Parser::primary(Program *program) {
         expect(",");
         StorageClass sc;
         const Type *want = specifiers(&sc);
-        want = declarator(want, true).type;
+        want = typeIdDeclarator(want);
         expect(")");
 
         if (!want->isComplete())
@@ -2438,6 +2438,7 @@ ExprPtr Parser::primary(Program *program) {
                                       static_cast<long long>(bare.size()) + 1));
             return n;
         }
+        refuseUncaptured(name, pos);
         src_.fail(pos, "'" + name + "' was not declared");
     }
 
@@ -2656,7 +2657,8 @@ ExprPtr Parser::bindReference(const Type *ref, ExprPtr init, std::size_t pos,
         // `int &r = (a = b) = c;` - the last of the assignments names the object
         if (as == nullptr)
             if (const Comma *c = dynamic_cast<const Comma *>(init.get())) as = dynamic_cast<const Assign *>(&c->right());
-        if (as != nullptr)
+        // a bit-field it names has no address, and is refused below (2.5)
+        if (as != nullptr && !designatesBitField(as->target()))
             if (ExprPtr again = clonePure(as->target())) {
                 const Type *obj = as->target().type();
                 ExprPtr at(new Unary('&', std::move(again)));
@@ -2684,6 +2686,10 @@ ExprPtr Parser::bindReference(const Type *ref, ExprPtr init, std::size_t pos,
             noAddressBecause = "register";
             noAddressName = v->name();
         }
+    // A '?:', comma or assignment that names a bit-field has none either (2.5); it has no one name.
+    if (noAddressBecause == nullptr && dynamic_cast<const MemberAccess *>(init.get()) == nullptr &&
+        designatesBitField(*init))
+        noAddressBecause = "a bit-field";
 
     // **An rvalue reference takes exactly what an lvalue one will not**
     // ([dcl.init.ref]): a value with nowhere to live, not an object; an
@@ -2767,7 +2773,8 @@ ExprPtr Parser::bindReference(const Type *ref, ExprPtr init, std::size_t pos,
                        "[dcl.init.ref]/5 binds one to a reference to non-volatile const alone");
     if (!referent->isConst() && !ref->isRValueReference()) {
         if (noAddressBecause != nullptr)
-            src_.fail(pos, "'" + noAddressName + "' is " + noAddressBecause +
+            src_.fail(pos, (noAddressName.empty() ? std::string("this names") : "'" + noAddressName + "' is") +
+                           " " + noAddressBecause +
                            ", and has no address for a reference to hold - a "
                            "'const " + referent->unqualified()->describe() +
                            " &' would take a copy of it instead");
@@ -3415,6 +3422,9 @@ ExprPtr Parser::postfix() {
 
         if (peek().is("->")) {
             at_++;
+            // An array on the left is its first element's address ([conv.array]): `arr->m` is `arr[0].m`
+            // (2.5, the full-scale audit's C7 - 2.4 said "'->' needs a pointer to a struct or union").
+            n = decay(std::move(n));
             // **[over.ref]: a class on the left of `->` is asked for a
             // pointer, and the answer is asked again.**
             for (int hops = 0; n->type()->unqualified()->isStructOrUnion(); hops++) {
@@ -3768,8 +3778,11 @@ ExprPtr Parser::unary() {
         if (v->isFunctionDesignator()) { v->setFunctionDesignator(false); return v; }
         // Only when the class declared one.
         if (ExprPtr call = overloadedUnary("&", v, pos)) return call;
+        // `&(s.a = 1)`, `&(c ? s.a : s.b)`: what names a bit-field has no address ([expr.unary.op]/5, 2.5)
+        if (designatesBitField(*v) && dynamic_cast<const MemberAccess *>(v.get()) == nullptr)
+            src_.fail(pos, "this names a bit-field, and a bit-field has no address");
         // `&(a = b)`, `&++a`: the address of the operand the assignment names ([expr.ass]/1), once it is done.
-        if (ExprPtr first = takeAssigned(v)) {
+        if (ExprPtr first = takeAssigned(v, false)) {
             const Type *obj = v->type();
             ExprPtr at(new Unary('&', std::move(v)));
             at->setType(types_.pointerTo(obj));
@@ -3897,7 +3910,7 @@ ExprPtr Parser::unary() {
         at_++;
         expect("(");
         StorageClass sc;
-        const Type *measured = declarator(specifiers(&sc), true).type;
+        const Type *measured = typeIdDeclarator(specifiers(&sc));
         expect(")");
         if (measured->isReference()) measured = measured->referent();
         realizeMemberClass(measured, true);
@@ -3915,7 +3928,7 @@ ExprPtr Parser::unary() {
             at_++;
             StorageClass sc;
             measured = specifiers(&sc);
-            measured = declarator(measured, true).type;
+            measured = typeIdDeclarator(measured);
             expect(")");
         } else {
             // Unevaluated: [expr.sizeof]/1. A call in here registers a result
@@ -3926,10 +3939,14 @@ ExprPtr Parser::unary() {
             std::size_t first = at_;
             while (tokens_[first].is("(")) first++;
             ExprPtr operand = unary();
-            if (const MemberAccess *m = dynamic_cast<const MemberAccess *>(operand.get()))
+            if (const MemberAccess *m = dynamic_cast<const MemberAccess *>(operand.get())) {
                 if (m->isBitField())
                     src_.fail(pos, "sizeof cannot be applied to '" + m->name() +
                                    "', which is a bit-field");
+            } else if (designatesBitField(*operand)) {
+                // `sizeof(c ? s.a : s.b)`, `sizeof((x, s.a))`, `sizeof(s.a = 1)`: a bit-field still ([expr.sizeof]/1)
+                src_.fail(pos, "sizeof cannot be applied to this, which names a bit-field");
+            }
             // [expr.sizeof]/1: a function designator is no operand - `sizeof(&f)` is the pointer's.
             if (!tokens_[first].is("&") && functionDesignated(*operand) != nullptr)
                 src_.fail(pos, "sizeof cannot be applied to a function - [expr.sizeof]/1");

@@ -95,7 +95,10 @@ bool catchesHere(const Node &n) {
 
 void Walker::markLine(const Stmt &n) { markLine(n.pos()); }
 
+thread_local std::size_t codegenStatementPos = 0;
+
 void Walker::markLine(std::size_t pos) {
+    if (pos != 0) codegenStatementPos = pos;
     if (lines_ == nullptr) return;
 
     if (pos == 0) return;

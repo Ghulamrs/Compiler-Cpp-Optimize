@@ -902,13 +902,47 @@
 // And a name that is also a register's - `extern "C" int B3(int)`, `int a4;` - is written ||B3||, TI's escape (cl6x
 // writes every C name so), where asm6x had read the register: B3(41) gave 41.
 //
-// 2.5 (2026-12-16): GRIDE's 2.2 to 2.4 brought onto this tree's 2.2, which already held both lines' 2.0 and GRIDE's
+// 2.5 (2026-12-16, this tree's line - C++Optimize 5383093f): GRIDE's 2.2 to 2.4 brought onto this tree's 2.2, which already held both lines' 2.0 and GRIDE's
 // 2.1: std::nothrow named by no program, as this tree's 2.0 has it, and everything GRIDE's 2.2, 2.3 and 2.4 changed.
 // Both lines had written 2.2 for a different change, so the merge takes the next number, as for 2.2 (the user,
 // 2026-12-15).
-#define CXX1_VERSION      "2.5"
+//
+// 2.5 (GRIDE's line - GRIDE3 5789be9, 2026-12-16, the full-scale audit's refusals, mending plan WP2.3): `arr->m` decays the array first (C7). A
+// '?:' or comma whose arm is a bit-field is read arm by arm and written to the arm it names - `c ? s.a : s.b`,
+// `(s.d, s.a) = 11`, `(c ? s.a : s.b)++`, `(s.a = 3) = 9` - and its address, or a non-const reference to it, is
+// refused at its line; a message the code generator still gives is followed by the statement's file:line (C8).
+// `typedef int F(int); F f1, f2;` declares two functions, in a block too (C13). `#define NAME=5` is a warning, NAME
+// being `=5`, as TI's cl6x take it (C15 A). <stdbool.h>, <iso646.h>, <complex.h>, <tgmath.h> and <stdalign.h> exist
+// (C16). `restrict`, `__restrict` and `__restrict__` after a '*' are read and ignored (C17). A lambda's body naming
+// an automatic it did not capture is told so, not that the name was not declared (C21). And a direct call of an
+// interrupt function is refused: the hardware enters it, and a call returned nowhere (C23).
+// Corrected after Fable 5.2's review of the package (docs/reviews/mending-2026-12/WP2.3-fable-review.md), still 2.5:
+// `restrict` stays a name where C++ lets a name stand - `int *restrict(int *p)`, `int f(int *restrict)`, `int
+// *restrict(&v);`, which the first 2.5 refused and 2.4 compiled - and is the qualifier before the name, `*`, a
+// cv-qualifier or `(*`, and in a type-id; a nested `?:` with a bit-field arm is assignable, `++(++(c ? s.a :
+// s.b))` goes on, and sizeof of such a `?:` is refused as the field's is; a call of an interrupt function is
+// refused also when it stands before the word or the pragma, and by the function it resolved to, so that N::tick
+// beside an interrupt ::tick is an ordinary function (it had been built as an interrupt routine too); and a local
+// named in sizeof or decltype inside a lambda is not told to be captured.
+// 2.6 (2026-12-16, the mending plan's WP2.4, item C4 of the full-scale audit): a C-linkage name that is a word ml64
+// reserves - `extern "C" int option(int)`, `str`, `code`, `frame`, `repeat` - is written in the MASM spelling and
+// assembles, with ml64 and with GRIDE's masm: the reserved words are ml64's own 2312 (src/backend/MasmReservedWords.inc,
+// shared with c90), not the 337 listed before. A listed word the file does not itself write is given up with
+// OPTION NOKEYWORD - a listed word only, since ml64 may give up another word for one it does not know, `<push_back>`
+// giving up PUSH - all of them after the file's other OPTION lines and every spelling of `option` on one last
+// line; `section`, GRIDE's masm's word, the same; a word the file does write (IMAGEREL, `test`, `lock` where an atomic is, `_bss`
+// beside zeroed data) is renamed where defined, with a warning when the name is external, and refused where
+// imported. What a file writes is collected from its text, where a fixed list was asked before, so a file with no
+// atomics imports `lock` as 2.5 did. The list of reserved words is made once, in a static's initialiser: files are
+// compiled on threads. EXTRN is written EXTERN. Of the registers' names only xmm0-xmm15 are
+// refused by name (question Q3: refused at first were all but the general and segment registers', `k1`, `ymm2`, `cr0`
+// as well; the user decided on 2026-12-17 that those build). Conformance set q206. (Corrected the same day after
+// Fable 5.2's review, docs\reviews\mending-2026-12\WP2.4-fable-review.md.)
+// Here 2.6 is GRIDE's 2.5 and 2.6 brought onto this tree's 2.5, which holds the std::nothrow fix as well; GRIDE's
+// 2.6 is a number this tree had not used, so the merge keeps it.
+#define CXX1_VERSION      "2.6"
 #define CXX1_SEAL_DATE    "16-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-2.5.dat"
+#define CXX1_SEAL_FILE    "cxx1-2.6.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

@@ -159,7 +159,7 @@ const DepExpr *Parser::depUnary(bool angle) {
         if (peek().is("(") && parenHoldsTypeId()) {
             at_++;
             StorageClass sc;
-            const Type *t = declarator(specifiers(&sc), true).type;
+            const Type *t = typeIdDeclarator(specifiers(&sc));
             expect(")");
             // [mangle]: an operand that depends on nothing is spelled as the size it has.
             if (!dependentType(t)) {
@@ -184,7 +184,7 @@ const DepExpr *Parser::depUnary(bool angle) {
     if (peek().is("(") && parenHoldsTypeId()) {
         at_++;
         StorageClass sc;
-        const Type *t = declarator(specifiers(&sc), true).type;
+        const Type *t = typeIdDeclarator(specifiers(&sc));
         expect(")");
         DepExpr n;
         n.op = DepExpr::Cast;
@@ -308,7 +308,7 @@ const DepExpr *Parser::depPrimary(bool angle) {
         const bool wasArgs = inTemplateArgs_;
         inTemplateArgs_ = true;
         StorageClass sc;
-        const Type *t = declarator(specifiers(&sc), true).type;
+        const Type *t = typeIdDeclarator(specifiers(&sc));
         inTemplateArgs_ = wasArgs;
         takeClosingAngle();
         expect("(");
@@ -401,7 +401,7 @@ const DepExpr *Parser::depPrimary(bool angle) {
                     at_ += 2;
                 } else {
                     StorageClass sc;
-                    t = declarator(specifiers(&sc), true).type;
+                    t = typeIdDeclarator(specifiers(&sc));
                     if (consume("...")) t = types_.packExpansion(t);
                 }
                 n.targs.push_back(t);
@@ -443,7 +443,7 @@ const DepExpr *Parser::depPrimary(bool angle) {
                         continue;
                     }
                     StorageClass sc;
-                    targs.push_back(declarator(specifiers(&sc), true).type);
+                    targs.push_back(typeIdDeclarator(specifiers(&sc)));
                     if (!consume(",")) break;
                 }
                 inTemplateArgs_ = wasArgs;

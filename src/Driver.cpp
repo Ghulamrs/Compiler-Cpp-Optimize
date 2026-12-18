@@ -1584,7 +1584,18 @@ bool Driver::compile(const Job &job) {
         if (debug_) gen->setLineSource(&src, workingDirectory());
         gen->setOptimize(level);
         gen->setOptimizeForSize(forSize_ && level > 0);
-        gen->run(program);
+        codegenStatementPos = 0;
+        try {
+            gen->run(program);
+        } catch (const CompileFailed &) {
+            // where the code generator was when it gave up - its own message names no place
+            if (codegenStatementPos != 0) {
+                std::lock_guard<std::mutex> hold(diagnosticLock());
+                std::fprintf(stderr, "%s: note: the statement whose code was being written\n",
+                             src.where(codegenStatementPos).c_str());
+            }
+            throw;
+        }
     }
     std::string text = made.str();
     const std::string refused = spellWideNames(*backend_, &text);

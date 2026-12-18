@@ -38,6 +38,8 @@ const Type *Parser::deduceLambdaReturn(std::size_t paramsFrom,
     // The enclosing function's const locals with known values stay readable, [expr.prim.lambda]/12,
     // as the values they are (1.27, 2026-10-21, review of 1.25, item 3).
     const std::vector<Local> constants = constantLocals();
+    const std::vector<std::string> outerUncaptured = uncaptured_;
+    uncaptured_ = automaticNames();
     locals_.clear();
     locals_.insert(locals_.end(), constants.begin(), constants.end());
     if (haveThis) locals_.push_back(keptThis);
@@ -156,6 +158,7 @@ const Type *Parser::deduceLambdaReturn(std::size_t paramsFrom,
     leaveScope();                                       // the captures
     restoreFunctionState(outer);
     packs_ = outerPacks;
+    uncaptured_ = outerUncaptured;
     return found;
 }
 
@@ -173,6 +176,37 @@ std::vector<Parser::Local> Parser::constantLocals() const {
         out.push_back(c);
     }
     return out;
+}
+
+// The automatics in scope where a lambda is written: what its body may name only through a capture (2.5, C21).
+// A static, a constant read for its value and `this` are reached without one.
+std::vector<std::string> Parser::automaticNames() const {
+    std::vector<std::string> out = uncaptured_;         // a lambda in a lambda: the outer function's too
+    for (std::size_t i = 0; i < locals_.size(); i++) {
+        const Local &l = locals_[i];
+        if (l.name.empty() || l.name == "this" || l.name[0] == '$' || l.name[0] == '.') continue;
+        if (!l.staticName.empty() || l.isConstantValue || l.constantOnly) continue;
+        out.push_back(l.name);
+    }
+    return out;
+}
+
+// [expr.prim.lambda]/11: a lambda's body names an automatic of the function around it only through a capture.
+void Parser::refuseUncaptured(const std::string &name, std::size_t pos) {
+    for (std::size_t i = 0; i < uncaptured_.size(); i++)
+        if (uncaptured_[i] == name) {
+            // An operand that is not evaluated - sizeof, decltype, noexcept - names the local without a capture
+            // ([expr.prim.lambda]/11 speaks of odr-uses only); this compiler does not read one there yet, and the
+            // message says that, not that the program owes a capture (the review of WP2.3).
+            if (unevaluated_ > 0)
+                src_.fail(pos, "'" + name + "' is a local of the function around this lambda, which does not capture "
+                               "it. C++11 asks for no capture here, the operand not being evaluated, but this compiler "
+                               "does not read an uncaptured local in a lambda yet - take the size or the type outside "
+                               "the lambda");
+            src_.fail(pos, "'" + name + "' is not captured by this lambda - [expr.prim.lambda]/11: name it in the "
+                           "capture list, [" + name + "] for a copy or [&" + name + "] for a reference, or capture "
+                           "everything used with [=] or [&]");
+        }
 }
 
 // **The captured pointer has the type `this` has in the enclosing function** -
@@ -346,7 +380,7 @@ ExprPtr Parser::lambdaExpression() {
     if (consume("->")) {
         StorageClass rsc;
         returns = specifiers(&rsc);
-        returns = declarator(returns, true).type;
+        returns = typeIdDeclarator(returns);
     }
     if (!peek().is("{"))
         src_.fail(peek().pos, "expected the lambda's body");
@@ -439,6 +473,7 @@ ExprPtr Parser::lambdaExpression() {
     else if (currentClass_ != nullptr) closureScope_[tag] = currentClass_->unqualified();
     // The enclosing function's constants, for the body's replay as `operator()` (1.27).
     closureConstants_[tag] = constantLocals();
+    closureUncaptured_[tag] = automaticNames();
     declareTypeName(tag, closure);
     // Laid out as any class is: each member at the next offset its own
     // alignment allows, and the whole thing aligned to the widest of them.

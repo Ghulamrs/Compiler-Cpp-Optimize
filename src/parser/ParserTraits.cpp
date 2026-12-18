@@ -92,7 +92,7 @@ std::vector<const Type *> Parser::traitOperands() {
     if (consume(")")) return ops;
     auto typeId = [&]() {
         StorageClass sc;
-        const Type *t = declarator(specifiers(&sc), true).type;
+        const Type *t = typeIdDeclarator(specifiers(&sc));
         // The declarator answers `T()` as T, its caller asked to tell: here it is the function type.
         if (!t->isFunction() && endsInEmptyCall())
             t = types_.functionType(t, std::vector<const Type *>(), false);
@@ -172,7 +172,7 @@ const Type *Parser::underlyingTypeSpecifier() {
     at_++;
     expect("(");
     StorageClass sc;
-    const Type *e = declarator(specifiers(&sc), true).type;
+    const Type *e = typeIdDeclarator(specifiers(&sc));
     expect(")");
     if (patternOnly_ && dependentType(e))
         src_.fail(pos, "'__underlying_type' of a template parameter is not supported yet in a template's "

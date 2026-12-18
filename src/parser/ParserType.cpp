@@ -2114,7 +2114,7 @@ int Parser::alignasSpecifier() {
             }
     } else if ([this] { std::size_t save = at_; bool t = atTypeName(); at_ = save; return t; }()) {
         StorageClass sc;
-        const Type *t = declarator(specifiers(&sc), true).type;
+        const Type *t = typeIdDeclarator(specifiers(&sc));
         asked = t->align(target_);
     } else {
         asked = constantExpression("an alignment");
@@ -2293,6 +2293,31 @@ ExprPtr Parser::enumeratorThroughEnum() {
 
 // [dcl.attr.grammar]: any number of `[[...]]` - C++11's two are read and change nothing, `deprecated`
 // is C++14 and refused, and every other attribute-token is ignored, /5. True if one was read.
+// **`restrict` after a '*' is C99's and TI's promise that nothing else reaches what the pointer
+// points at** (2.5, C17): cpp11 reads it there and ignores it, the promise being one it never uses. `__restrict`
+// and `__restrict__`, which are reserved names, always are the qualifier; `restrict` is an ordinary name in
+// C++, and is the qualifier only where a name could not be - before the declared name, another '*', a
+// cv-qualifier, or the '(' of a parenthesised pointer declarator (`int *restrict (*pf)(int)`). Anywhere else it
+// stays the name it is in C++ (the review of WP2.3: the first 2.5 took it before any '(' and, where the name is
+// optional, before ')' and ',', and refused `int *restrict(int *p) { ... }`, `int f(int *restrict) { return
+// *restrict; }` and `int *restrict(&v);`, which 2.4 compiled): in `void f(int *restrict);` it is read as the
+// parameter's name, and the function declared is the same. In a type-id, which can hold no name - a cast,
+// `sizeof(int *restrict)`, a template argument, a new, an alias, a trailing return type - it is always the qualifier.
+bool Parser::consumeRestrict() {
+    if (peek().kind != TokenKind::Ident) return false;
+    const std::string &w = peek().text;
+    if (w == "__restrict" || w == "__restrict__") { at_++; return true; }
+    if (w != "restrict") return false;
+    if (abstractDeclarators_ > 0) { at_++; return true; }   // a type-id: no name can stand here
+    const Token &next = peekAt(1);
+    if (next.kind == TokenKind::Ident || next.is("*") || next.is("const") || next.is("volatile") ||
+        next.is("::") || (next.is("(") && peekAt(2).is("*"))) {
+        at_++;
+        return true;
+    }
+    return false;
+}
+
 bool Parser::skipAttributes() {
     bool any = false;
     while (peek().is("[") && peekAt(1).is("[")) {
@@ -3348,6 +3373,7 @@ Parser::Declared Parser::declarator(const Type *base, bool nameOptional,
             if (skipAttributes()) continue;
             if (consume("const"))    { base = types_.withConst(base); continue; }
             if (consume("volatile")) { sawVolatile(); base = types_.withVolatile(base); continue; }
+            if (consumeRestrict()) continue;
             break;
         }
     }

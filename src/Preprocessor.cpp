@@ -774,8 +774,11 @@ void Preprocessor::define(const std::vector<Tok> &line, const Tok &at) {
             fail(n, "'" + name + "' has a parameter list that is missing its ')'");
         }
     } else if (k < line.size() && !line[k].space) {
-        fail(line[k], "'" + name + "' needs white space between its name and what replaces it - "
-                      "[cpp.replace]/3");
+        // A warning, the diagnostic [cpp.replace]/3 asks for, and the macro is what follows the name: `#define NAME=5`
+        // is NAME as `=5`, as cl, c90 and TI's cl6x 8.2.2, 8.3.13 and 8.5.0 take it (2.5, the full-scale audit's
+        // C15 A; 2.4 refused the file)
+        warn(line[k], "no white space after the macro name '" + name + "' - [cpp.replace]/3 asks for it; the macro is "
+                      "what follows the name");
     }
     for (; k < line.size(); k++) {
         Tok b = line[k];

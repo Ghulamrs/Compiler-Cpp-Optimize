@@ -1,6 +1,6 @@
 // The full-scale audit of 2026-12-16, C4 (w3\kw\e_*.cpp): a name with C linkage that is a word of the x64 assembler
 // (option, frame, code, str, ...) is written bare into the assembly and stops it ("syntax error : option"). cl builds
-// them all. KNOWN FAILING on x86_64-windows until WP2.4 (cpp11 2.6); the C6747 has no such words.
+// them all. Mended on x86_64-windows in WP2.4 (cpp11 2.6); the C6747 has no such words.
 #include <stdio.h>
 extern "C" {
 int alias(int x) { return x + 1; }

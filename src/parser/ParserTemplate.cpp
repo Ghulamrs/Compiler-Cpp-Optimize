@@ -2575,7 +2575,7 @@ void Parser::templateArguments(const TemplateDecl &decl,
                             bindTemplateParameters(stand, standing, std::vector<long long>(stand.size(), 0),
                                                    Packs(stand.size()), &undo);
                             StorageClass psc;
-                            const Type *pattern = declarator(specifiers(&psc), true).type;
+                            const Type *pattern = typeIdDeclarator(specifiers(&psc));
                             expect("...");
                             a.pack.push_back(types_.packExpansion(pattern));
                             continue;
@@ -2590,7 +2590,7 @@ void Parser::templateArguments(const TemplateDecl &decl,
                             at_ = from;
                             bindPatternMember(from, end, m, &undo);
                             StorageClass msc;
-                            a.pack.push_back(declarator(specifiers(&msc), true).type);
+                            a.pack.push_back(typeIdDeclarator(specifiers(&msc)));
                         }
                         at_ = end;
                         continue;
@@ -2599,6 +2599,7 @@ void Parser::templateArguments(const TemplateDecl &decl,
                 StorageClass sc;
                 Qualifiers quals;
                 const Type *base = specifiers(&sc, &quals);
+                AbstractDeclarator noName(this);
                 Declared d = declarator(base, true);
                 if (!d.name.empty())
                     src_.fail(d.pos, "a template argument is a type here, and "
@@ -2634,7 +2635,7 @@ void Parser::templateArguments(const TemplateDecl &decl,
             const Type *base = specifiers(&sc, &quals);
             Declared d;
             if (peek().is("(") && !atParenDeclarator()) d.type = functionTypeArgument(base);
-            else d = declarator(base, true);
+            else { AbstractDeclarator noName(this); d = declarator(base, true); }
             if (!d.name.empty())
                 src_.fail(d.pos, "a template argument is a type here, and this "
                                  "names something");
@@ -3895,7 +3896,7 @@ const Type *Parser::resolveParamType(const std::vector<TemplateParam> &params, s
     at_ = p.typeAt;
     StorageClass sc;
     Qualifiers quals;
-    const Type *t = declarator(specifiers(&sc, &quals), true).type;
+    const Type *t = typeIdDeclarator(specifiers(&sc, &quals));
     resolvedParamTypes_[std::make_pair(p.type, binding)] = t;
     return t;
 }
@@ -4395,7 +4396,7 @@ bool Parser::defaultTemplateArgument(const TemplateDecl &decl, std::size_t i,
         StorageClass sc;
         Qualifiers quals;
         const Type *base = specifiers(&sc, &quals);
-        (*binding)[i] = declarator(base, true).type;
+        (*binding)[i] = typeIdDeclarator(base);
     } else {
         (*binding)[i] = paramTypeIn(p, *binding);
         (*values)[i] = takesAddress((*binding)[i]) ? addressArgument((*binding)[i], peek().pos)
@@ -4761,7 +4762,7 @@ void Parser::partialArguments(TemplateDecl::Partial *ps,
                     Qualifiers quals;
                     const Type *base = specifiers(&sc, &quals);
                     d.isType = true;
-                    d.type = declarator(base, true).type;
+                    d.type = typeIdDeclarator(base);
                 } else if (primary[k].type != nullptr) {
                     d.isType = false;
                     d.value = constantExpression("a template argument");
@@ -5249,7 +5250,7 @@ const Type *Parser::instantiateClassWith(const TemplateDecl &decl, const std::ve
         StorageClass sc;
         Qualifiers quals;
         const Type *base = specifiers(&sc, &quals);
-        const Type *t = declarator(base, true).type;
+        const Type *t = typeIdDeclarator(base);
         at_ = resume;
         return t;
     }

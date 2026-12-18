@@ -12,6 +12,10 @@
 
 class Source;
 
+// The source position of the statement whose code is being written, for a note under a message the code generator
+// gives (2.5, the full-scale audit's C8: "codegen: ... has no address" came with no file and no line). Each job's own.
+extern thread_local std::size_t codegenStatementPos;
+
 class CodeGen : public Visitor {
 public:
     ~CodeGen() override = default;

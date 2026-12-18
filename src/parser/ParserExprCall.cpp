@@ -814,6 +814,15 @@ ExprPtr Parser::completeCall(const std::string &name, const std::string &symbol,
             src_.fail(pos, "'main' cannot be called - [basic.start.main]/3 forbids using it within the program");
         mainUses_.push_back(pos);
     }
+    // **An interrupt service routine is entered by the hardware** (2.5, C23): it saves every register and returns
+    // with B IRP, so a call to it returns nowhere - it built, and the program died at address 0. The call is kept
+    // by the symbol it resolved to and refused when the file has been read (Parser::parse), since the word, or
+    // #pragma INTERRUPT, may come after the call (the review of WP2.3: `void tick(void); ... tick(); ... interrupt
+    // void tick(void) {}` still built), and since N::tick is not the ::tick that was declared interrupt.
+    if (callee == nullptr && !hasThis && args.empty()) {
+        refuseInterruptCall(symbol, pos);                    // declared so already: said here, at each call
+        noArgumentCalls_.push_back(std::make_pair(symbol, pos));
+    }
     if (callee == nullptr && symbol == "__cxx1_flag_exchange") current_->usesFlagExchange = true;
     if (callee == nullptr && symbol.compare(0, 14, "__cxx1_atomic_") == 0) current_->atomicHelpers.insert(symbol);
     noteUnsetArguments(args, params);

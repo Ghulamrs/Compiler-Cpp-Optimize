@@ -1837,6 +1837,7 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
                 src_.fail(pos, "'" + name + "(...)' makes a temporary of type '" +
                                cls->describe() + "', which is not supported yet - "
                                "name a variable of that type and use that");
+        refuseUncaptured(name, pos);
         src_.fail(pos, "'" + name + "' was not declared - a prototype must come first");
     }
 

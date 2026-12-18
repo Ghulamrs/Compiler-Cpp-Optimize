@@ -291,7 +291,7 @@ void Parser::topLevel(Program &program) {
         const int kind = peek().is("__interrupt_named") ? 1 : 2;
         at_++;
         expect("(");
-        interruptFns_[expectIdent("the name of the function the pragma makes an interrupt service routine")] = kind;
+        interruptFns_[interruptKey(expectIdent("the name of the function the pragma makes an interrupt service routine"))] = kind;
         expect(")");
         expect(";");
         return;
@@ -387,6 +387,7 @@ void Parser::topLevel(Program &program) {
     }
 
     locals_.clear();
+    uncaptured_.clear();
     fnVars_.clear();
     scopeStarts_.clear();
     blocks_.clear();
@@ -403,6 +404,9 @@ void Parser::topLevel(Program &program) {
     {
         std::map<std::string, std::vector<Local> >::const_iterator cc = closureConstants_.find(d.qualifier);
         if (cc != closureConstants_.end()) locals_ = cc->second;
+        std::map<std::string, std::vector<std::string> >::const_iterator cu = closureUncaptured_.find(d.qualifier);
+        uncaptured_.clear();
+        if (cu != closureUncaptured_.end()) uncaptured_ = cu->second;
     }
 
     // **A `constexpr` function was refused by name until 7.5b**: accepting it as an
@@ -563,15 +567,25 @@ void Parser::topLevel(Program &program) {
         return;
     }
 
+    // `F f1, f2;` with F a function typedef declares each name a function ([dcl.fct]/10; 2.5, the full-scale
+    // audit's C13 - 2.4 took the first and wanted a ';' at the comma)
     if (d.type->isFunction() && d.paramsAt == 0 && !peek().is("(")) {
-        std::vector<const Type *> ps(d.type->params());
-        declareFunction(d.name, d.type->returns(), ps,
-                        d.type->isVariadicFn(), false, d.pos,
-                        sc == StorageStatic);
-        if (peek().is("{"))
-            src_.fail(d.pos, "'" + d.name + "' cannot be *defined* through a "
-                             "typedef - the body has no names for the "
-                             "parameters; write the parameter list out");
+        for (;;) {
+            std::vector<const Type *> ps(d.type->params());
+            declareFunction(d.name, d.type->returns(), ps,
+                            d.type->isVariadicFn(), false, d.pos,
+                            sc == StorageStatic);
+            if (peek().is("{"))
+                src_.fail(d.pos, "'" + d.name + "' cannot be *defined* through a "
+                                 "typedef - the body has no names for the "
+                                 "parameters; write the parameter list out");
+            if (!consume(",")) break;
+            d = declarator(base);
+            if (!(d.type->isFunction() && d.paramsAt == 0 && !peek().is("(")))
+                src_.fail(d.pos, "'" + d.name + "' follows a function declared through a typedef, and this "
+                                 "compiler takes only more such functions in the same declaration - declare '" +
+                                 d.name + "' in a declaration of its own");
+        }
         expect(";");
         return;
     }
@@ -1138,10 +1152,11 @@ void Parser::topLevel(Program &program) {
             src_.fail(d.pos, "an interrupt service routine returns nothing: '" + d.name + "' must be void");
         if (!params.empty() || variadic)
             src_.fail(d.pos, "an interrupt service routine takes no arguments: write '" + d.name + "()'");
-        const std::map<std::string, int>::const_iterator was = interruptFns_.find(d.name);
+        const std::string isrKey = absoluteName.empty() ? interruptKey(d.name) : absoluteName;
+        const std::map<std::string, int>::const_iterator was = interruptFns_.find(isrKey);
         if (was != interruptFns_.end() && was->second != quals.interrupt)
             src_.fail(d.pos, "'" + d.name + "' is declared both an interrupt service routine and the NMI's");
-        interruptFns_[d.name] = quals.interrupt;
+        interruptFns_[isrKey] = quals.interrupt;
     }
     // A member function's constness is written after the parameter list, and
     // it is part of which member this is - Point::get() const and
@@ -2489,7 +2504,9 @@ void Parser::topLevel(Program &program) {
     if (memberOf == nullptr) {
         // declared an interrupt service routine - here, on a declaration before, or by #pragma INTERRUPT: the entry
         // takes the name the program gave, and the function itself is its body (Function::interrupt)
-        const std::map<std::string, int>::const_iterator isr = interruptFns_.find(d.name);
+        // by the name the table of functions has it under: a tick in namespace N is not the ::tick declared so
+        const std::map<std::string, int>::const_iterator isr =
+            interruptFns_.find(absoluteName.empty() ? interruptKey(d.name) : absoluteName);
         if (isr != interruptFns_.end()) {
             if (!emittedReturn->isVoid() || !program.functions.back().params().empty() || variadic)
                 src_.fail(d.pos, "'" + d.name + "' was declared an interrupt service routine, which returns nothing and "
@@ -2597,6 +2614,16 @@ void Parser::topLevel(Program &program) {
         discardableInline_.insert(program.functions[i].symbol());
 }
 
+// The call at pos resolved to the function of this symbol: refused if that function is an interrupt service
+// routine - the one declared so, by the name the table of functions has it under, not another of its name.
+void Parser::refuseInterruptCall(const std::string &symbol, std::size_t pos) const {
+    if (interruptFns_.empty()) return;
+    for (std::size_t i = 0; i < functions_.size(); i++)
+        if (functions_[i].symbol == symbol && functions_[i].owner.empty() && interruptFns_.count(functions_[i].name) != 0)
+            src_.fail(pos, "'" + functions_[i].name + "' is declared interrupt, and an interrupt function is entered by "
+                           "the hardware, not called - put what both need in an ordinary function and call that from it");
+}
+
 Program Parser::parse() {
     Program program;
     current_ = &program;
@@ -2611,6 +2638,10 @@ Program Parser::parse() {
         defineImplicitFunctions();
         if (program.functions.size() == had) break;
     }
+    // **A direct call of an interrupt service routine** (2.5, C23), now that every declaration and every
+    // #pragma INTERRUPT has been read and every template that calls one has been instantiated.
+    for (std::size_t i = 0; i < noArgumentCalls_.size(); i++)
+        refuseInterruptCall(noArgumentCalls_[i].first, noArgumentCalls_[i].second);
     if (probeVariant_ >= 0) {
         probeUninstantiated(program);
         return program;
@@ -2734,7 +2765,7 @@ const Type *Parser::readTrailingReturn(std::size_t paramsOpen) {
     if (paramsOpen != 0) declareParametersAt(paramsOpen);
     at_ = typeAt;
     StorageClass rsc;
-    const Type *returns = declarator(specifiers(&rsc), true).type;
+    const Type *returns = typeIdDeclarator(specifiers(&rsc));
     if (paramsOpen != 0) {
         locals_.resize(scopeStarts_.back());
         scopeStarts_.pop_back();

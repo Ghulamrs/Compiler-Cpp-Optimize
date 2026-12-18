@@ -328,6 +328,9 @@ public:
         : left_(std::move(left)), right_(std::move(right)) {}
     const Expr &left() const { return *left_; }
     const Expr &right() const { return *right_; }
+    // the parser taking a comma apart to rebuild it (2.5: an assignment to `(a, s.bitfield)`)
+    ExprPtr takeLeft() { return std::move(left_); }
+    ExprPtr takeRight() { return std::move(right_); }
     void accept(Visitor &v) const override { v.visit(*this); }
 private:
     ExprPtr left_, right_;
@@ -341,6 +344,10 @@ public:
     const Expr &cond() const { return *cond_; }
     const Expr &thenArm() const { return *then_; }
     const Expr &elseArm() const { return *else_; }
+    // the parser taking a conditional apart to rebuild it (2.5: an assignment to `c ? s.a : s.b`, bit-fields)
+    ExprPtr takeCond() { return std::move(cond_); }
+    ExprPtr takeThen() { return std::move(then_); }
+    ExprPtr takeElse() { return std::move(else_); }
     void accept(Visitor &v) const override { v.visit(*this); }
 private:
     ExprPtr cond_, then_, else_;

@@ -30,7 +30,7 @@ bool Parser::aliasDeclaration(const std::string &prefix) {
     // `using PF = int (S::*)() const;` a pointer to a member function, which one does.
     Declared d{ "", t, typeAt, 0, "" };
     if (peek().is("(") && !atParenDeclarator() && !atParenInitialiser()) typedefFunctionSuffix(d);
-    else d = declarator(t, true);
+    else { AbstractDeclarator noName(this); d = declarator(t, true); }
     if (!d.name.empty())
         src_.fail(d.pos, "an alias declaration names a type, and '" + d.name + "' would declare something "
                          "of that type - write 'using " + name + " = T;' with T a type alone");
@@ -385,7 +385,7 @@ bool Parser::exceptionSpecification() {
                 // [temp.variadic]/5: `throw(Ts)` names the pack without the '...' that expands it.
                 const std::string named = peek().kind == TokenKind::Ident ? peek().text : std::string();
                 StorageClass sc;
-                const Type *t = declarator(specifiers(&sc), true).type;
+                const Type *t = typeIdDeclarator(specifiers(&sc));
                 if (!named.empty() && packs_.count(named) != 0 && !peek().is("..."))
                     src_.fail(tpos, "'" + named + "' is a parameter pack, and here it is written without the "
                                     "'...' that expands it");

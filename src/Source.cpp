@@ -147,9 +147,10 @@ static std::string tiExtensionNote(const std::string &text, std::size_t pos) {
         if (w == "cregister")
             return "'cregister' is TI's word for a control register: it goes in a declaration at namespace scope - extern "
                    "cregister volatile unsigned int CSR; - and nowhere else";
-        if (w == "restrict" || w == "__restrict")
-            return "'" + w + "' is C99's and TI's, not C90's or C++11's - leave it out: it only promises the compiler "
-                   "that two pointers do not alias";
+        if (w == "restrict" || w == "__restrict" || w == "__restrict__")
+            return "'" + w + "' is C99's and TI's pointer qualifier, not C++11's: cpp11 reads it just after a '*', before the "
+                   "declared name, and ignores it; anywhere else 'restrict' is an ordinary name. If the qualifier was "
+                   "meant here, leave it out: it only promises the compiler that two pointers do not alias";
         if (w == "near" || w == "far" || w == "__near" || w == "__far")
             return "'" + w + "' is a keyword of TI's C6000 compiler (the data's memory model), which GRIDE's compilers "
                    "do not have - leave it out";
