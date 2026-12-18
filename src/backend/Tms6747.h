@@ -283,6 +283,11 @@ private:
     std::vector<const Type *> debugTypes_;
     void noteType(const Type *t);
     void emitTypes();
+    // -g (2.8, the full-scale audit's D11): the namespace-scope, file-static and static member objects, each a
+    // DW_TAG_variable at its symbol
+    void emitGlobalVariables(const Program &program);
+    // -g (2.8, D10): a loop's branch back carries a line of its own
+    bool marksBackEdge() const override { return true; }
     void emitExceptionTable(const Function &fn);
     void emitFunction(const Function &fn);
 };

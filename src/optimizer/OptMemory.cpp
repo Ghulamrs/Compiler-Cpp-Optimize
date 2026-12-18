@@ -117,6 +117,7 @@ bool foldOffsets(Stream &s, Flow &f, const Convention &c) {
             for (int j = k + 1; j < blk.end; ++j)
                 if (s[j].kind == Entry::Ins && !s[j].dead) f.effects[j] = effectsOf(s[j].ins, c);
             s[k].dead = true;
+            s[k].ins.homeLost = s[k].ins.home != 0;     // the register no longer holds what -g said (Instr::home)
             changed = true;
         }
     }
@@ -158,6 +159,7 @@ bool foldAdd(Stream &s, Flow &f, const Convention &c, const Block &blk, int k) {
     if (!ok || uses.empty()) return false;
     for (Operand *o : uses) { o->index = Reg{idx, 8}; o->scale = 1; }
     s[k].dead = true;
+    s[k].ins.homeLost = s[k].ins.home != 0;     // as foldOffsets
     // fold-index starts on a flow built afresh (kTodoBuildFlow), every instruction's effects effectsOf it: only those
     // rewritten here can have new ones. Asking again of all the rest of the block was the block times the folds.
     for (int j : at) f.effects[j] = effectsOf(s[j].ins, c);
@@ -209,6 +211,7 @@ bool foldScale(Stream &s, Flow &f, const Convention &c, const Block &blk, int k)
     if (!ok || uses.empty()) return false;
     for (Operand *o : uses) o->scale = scale;
     s[k].dead = true;
+    s[k].ins.homeLost = s[k].ins.home != 0;     // as foldOffsets
     for (int j : at) f.effects[j] = effectsOf(s[j].ins, c);   // only these were rewritten (foldAdd's note)
     return true;
 }

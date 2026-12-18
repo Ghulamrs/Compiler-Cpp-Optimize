@@ -1754,6 +1754,8 @@ void X86_64Linux::emit(const Function &fn) {
     }
 
     a_->functionBegin(fn.symbol(), !fn.isStatic(), fn.isInline());
+    // -g on Windows: where the passes keep each local in a register, for CodeView (2.7, D7)
+    if (optimizing()) optimizer_->describeRegisters(lineSource() != nullptr && target_.microsoftNames());
     if (optimizing())
         optimizer_->returnsPair(!abi_.aggregatesByReference && fn.returns()->isStructOrUnion() &&
                                 fn.returns()->size(target_) > 8);
@@ -1790,6 +1792,7 @@ void X86_64Linux::emit(const Function &fn) {
         // and functionEnd - as each spells a name: quoted for clang, bare for masm (1.29).
         d.prologEnd = a_->codeLabelText("$LNprolog$", fn.symbol());
         d.codeEnd = a_->codeLabelText("$LNend$", fn.symbol());
+        d.plainSymbol = fn.symbol();
         d.mergeable = fn.isInline();
         dwarfFnAt_ = dwarfFns_.size();
         dwarfFns_.push_back(d);
@@ -1836,6 +1839,13 @@ void X86_64Linux::emit(const Function &fn) {
                  outgoing_, realign_);
 
     receiveParameters(fn);
+    // **-g: the parameters are where the records say from here** - S_GPROC32's DbgStart, where a debugger stops for a
+    // function's first line (2.7, the full-scale audit's D6: a one-line function was stopped in at its entry, v = 0).
+    // A block label, so -g still changes no instruction.
+    if (lineSource() && target_.microsoftNames()) {
+        dwarfFns_[dwarfFnAt_].bodyStart = ".Lfunc.body." + fn.symbol();
+        a_->blockLabel(dwarfFns_[dwarfFnAt_].bodyStart);
+    }
 
     walkBody(fn);
     if (optimizing()) optimizer_->temporaries(tempHigh_);
@@ -1858,6 +1868,7 @@ void X86_64Linux::emit(const Function &fn) {
     // The tables are written below; tell the spelling whether there are any,
     // so its unwind info does not name a FuncInfo that never appears.
     if (target_.microsoftNames()) a_->noteHasEh(!msStates().empty() || fn.msUnwindHelp() != 0);
+    const bool placed = optimizing();
     a_->functionEnd(fn.symbol());
     // The tables below measure slots from the frame as the passes left it.
     if (optimizing()) frameSize_ = optimizer_->frameSize();
@@ -1867,6 +1878,33 @@ void X86_64Linux::emit(const Function &fn) {
 
         DwarfFunction &d = dwarfFns_[dwarfFnAt_];
         d.blocks = blocks();
+        // The locals the passes left in registers - this function's own, not a callee's walked in place (2.7, D7).
+        if (placed)
+            for (const opt::VarPlace &p : optimizer_->registerPlaces())
+                for (const Local &l : fn.locals())
+                    if (l.staticName.empty() && -static_cast<long long>(l.offset) == p.disp) {
+                        DwarfFunction::RegisterLocal r;
+                        r.offset = l.offset;
+                        r.reg = p.reg;
+                        r.ranges = p.ranges;
+                        d.registers.push_back(r);
+                        break;
+                    }
+        // A local whose slot lost a store to the passes may hold an older value there: optimised away, not described.
+        if (placed)
+            for (const Local &l : fn.locals()) {
+                if (!l.staticName.empty() || l.type == nullptr) continue;
+                bool listed = false;
+                for (const DwarfFunction::RegisterLocal &g : d.registers) listed = listed || g.offset == l.offset;
+                const long long from = -static_cast<long long>(l.offset), to = from + l.type->size(target_);
+                bool lost = false;
+                for (long long at : optimizer_->lostStores()) lost = lost || (at >= from && at < to);
+                if (listed || !lost) continue;
+                DwarfFunction::RegisterLocal away;
+                away.offset = l.offset;
+                away.reg = -1;
+                d.registers.push_back(away);
+            }
         d.frameBias = frameSize_ + outgoing_;
         // The records measure from rbx, DWARF's register 3, up to the top of a realigned frame.
         if (realign_ > 0) { d.frameBaseReg = 3; d.frameBias = top_; }
@@ -1876,6 +1914,7 @@ void X86_64Linux::emit(const Function &fn) {
             dwarfFns_[i].blocks = d.blocks;
             dwarfFns_[i].frameBias = d.frameBias;
             dwarfFns_[i].frameBaseReg = d.frameBaseReg;
+            dwarfFns_[i].registers = d.registers;     // not there in a funclet: CodeView says optimised away
         }
     }
     if ((realign_ > 0 || volatileHere_) && optimizer_) a_ = optimizer_.get();
@@ -2124,6 +2163,7 @@ void X86_64Linux::walkInPlace(const Function &fn) {
     returnLabel_ = label("inline", nextLabel());
     optimizer_->jumpOnly(returnLabel_);
     inPlace_ = true;
+    inlined_.insert(fn.symbol());
     // **The body walked in place is on the call's line**, under -g: no line of its own and none of its blocks,
     // whose numbers are the callee's scopes and not this function's - the walk -g leaves the code as it found it.
     const Source *lines = lineSource();
@@ -2729,6 +2769,7 @@ void X86_64Linux::run(const Program &program) {
             dg.external = !g.isStatic;
             dwarfGlobals_.push_back(dg);
         }
+        for (DwarfFunction &d : dwarfFns_) d.inlined = d.funclet == 0 && inlined_.count(d.plainSymbol) != 0;
         writeDebug(dwarfFns_, dwarfGlobals_);
         finishChunk();
     }

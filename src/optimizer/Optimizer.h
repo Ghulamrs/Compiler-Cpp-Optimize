@@ -13,6 +13,20 @@
 
 struct Abi;
 
+namespace opt {
+
+// **-g's answer for a local the allocator gave a register** (2.7, the full-scale audit's D7): the local by its slot's
+// displacement, the register, and the stretches of code where the register holds it - each a pair of labels written
+// into the stream, an address range of CodeView's S_DEFRANGE_REGISTER. None: the local is never there to be read
+// (optimised away).
+struct VarPlace {
+    long long disp = 0;
+    int reg = -1;
+    std::vector<std::pair<std::string, std::string>> ranges;
+};
+
+}
+
 class Optimizer final : public Spelling {
 public:
     Optimizer(Spelling &under, const Abi &abi, int level);
@@ -51,6 +65,12 @@ public:
     const opt::Costs &costs() const { return *costs_; }
     // Whether this level copies a block with `rep movsq` rather than unrolled.
     bool copiesByString() const { return costs_->stringCopies(); }
+    // **-g: where the function last written out keeps its locals in registers** (VarPlace), asked for before the
+    // function begins; the labels the ranges name are written with its code, and -g adds no instruction.
+    void describeRegisters(bool yes) { describe_ = yes; }
+    const std::vector<opt::VarPlace> &registerPlaces() const { return places_; }
+    // The frame displacements of the stores the passes took away: a slot there may hold an older value.
+    const std::vector<long long> &lostStores() const { return lostStores_; }
 
     void ins(const std::string &m) override;
     void ins(const std::string &m, const Op &a) override;
@@ -134,6 +154,11 @@ private:
     // passed on at once outside one.
     void event(std::function<void(Spelling &)> call, bool debug = false);
     void improve(opt::Function &fn);
+    void placeRegisters(opt::Function &fn);
+    bool describe_ = false;
+    int placeLabels_ = 0;
+    std::vector<opt::VarPlace> places_;
+    std::vector<long long> lostStores_;
     void flush();
     void replay(const opt::Stream &s);
 };

@@ -1831,6 +1831,7 @@ StmtPtr Parser::block(bool functionTry) {
     }
     localTypeBlockStart_ = outerTypeStart;
 
+    const std::size_t closing = functionTry ? 0 : peek().pos;
     if (!functionTry) expect("}");
     if (!isBody) leaveBlock();
     leaveScope();
@@ -1839,6 +1840,7 @@ StmtPtr Parser::block(bool functionTry) {
     b->setScope(scope);
 
     b->setPos(pos);
+    b->setEndPos(closing);
     return StmtPtr(b);
 }
 
@@ -2126,6 +2128,7 @@ StmtPtr Parser::tryStatement(std::size_t pos, const std::function<StmtPtr()> &bo
         if (microsoft) {
             MsHandler mh;
             mh.pos = cpos;
+            mh.scope = scope;
             if (caught != nullptr) {
                 MicrosoftThrow names;
                 std::string why;

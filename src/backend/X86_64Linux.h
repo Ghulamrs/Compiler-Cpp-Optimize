@@ -225,6 +225,7 @@ private:
     void walkInPlace(const Function &fn);
     std::unique_ptr<Inliner> inliner_;
     std::map<std::string, const Function *> bodies_;
+    std::set<std::string> inlined_;      // the functions walked in place somewhere in the file, for -g (DwarfFunction::inlined)
     const Function *current_ = nullptr;
     bool inPlace_ = false;
     bool inlining() const;

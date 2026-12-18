@@ -10,7 +10,14 @@ const int kSObjName = 0x1101, kSCompile3 = 0x113c, kSFrameProc = 0x1012;
 const int kSGProc32 = 0x1110, kSLProc32 = 0x110f, kSEnd = 0x0006;
 const int kDebugSSymbols = 0xf1, kCvSignatureC13 = 4, kMachineAmd64 = 0xd0;
 const int kSRegRel32 = 0x1111, kSBlock32 = 0x1103, kSUdt = 0x1108;
-const int kSGData32 = 0x110d, kSLData32 = 0x110c, kCvAmd64Rbp = 334, kCvAmd64Rbx = 331;
+const int kSGData32 = 0x110d, kSLData32 = 0x110c, kCvAmd64Rbp = 334, kCvAmd64Rbx = 329;   // rbx 329 (331, rdx, until 2.7)
+const int kSLocal = 0x113e, kSDefRangeRegister = 0x1141, kCvLvarIsParam = 1, kCvLvarCompGen = 4;
+
+// CV_AMD64's number of a general register as the optimizer numbers it (rax 0, rcx 1, rdx 2, rbx 3, rsp, rbp, rsi, rdi, r8..).
+int cvRegister(int reg) {
+    static const int cv[16] = {328, 330, 331, 329, 335, 334, 332, 333, 336, 337, 338, 339, 340, 341, 342, 343};
+    return reg >= 0 && reg < 16 ? cv[reg] : 0;
+}
 
 // S_FRAMEPROC flags: locals and parameters both off RBP (encoded 2, bits 14-15 and 16-17).
 const int kFrameFlags = (2 << 14) | (2 << 16);
@@ -129,13 +136,65 @@ bool declaresAnything(const DwarfFunction &f, int scope) {
     return false;
 }
 
+// The local's register and ranges, where the optimizer keeps it in one (DwarfFunction::registers); null: its slot.
+const DwarfFunction::RegisterLocal *inRegister(const DwarfFunction &f, const Local &l) {
+    if (!l.staticName.empty()) return nullptr;
+    for (const DwarfFunction::RegisterLocal &g : f.registers)
+        if (g.offset == l.offset) return &g;
+    return nullptr;
+}
+
+// **A local the optimizer keeps in a register** (2.7, the full-scale audit's D7): S_LOCAL, then an
+// S_DEFRANGE_REGISTER for each stretch of code where the register holds it, as cl writes an optimised local. With no
+// stretch - in a funclet, whose registers are not its parent's, or where the register never holds the local alone -
+// the S_LOCAL stands alone and a debugger says the local is optimised away. Its slot is no record at all: at -O1/-O2
+// the slot was never written, and its S_REGREL32 showed what was in it (`t = 0` for 18).
+void writeRegisterObject(Records &r, const Local &l, const DwarfFunction::RegisterLocal &g, bool here,
+                         CodeViewTypes &types, const Spell &spell) {
+    std::string &o = r.out();
+    r.begin(kSLocal);
+    num(o, "  .long", types.index(l.type));
+    num(o, "  .short", l.isParam ? kCvLvarIsParam : 0);
+    name(o, l.name);
+    r.end();
+    if (!here || cvRegister(g.reg) == 0) return;
+    for (const std::pair<std::string, std::string> &range : g.ranges) {
+        r.begin(kSDefRangeRegister);
+        num(o, "  .short", cvRegister(g.reg));
+        num(o, "  .short", 0);
+        line(o, "  .secrel32 " + spell(range.first));
+        line(o, "  .secidx " + spell(range.first));
+        line(o, "  .short " + spell(range.second) + "-" + spell(range.first));
+        r.end();
+    }
+}
+
 void writeObjects(Records &r, const DwarfFunction &f, int scope, CodeViewTypes &types, const Spell &spell) {
     if (f.locals == nullptr) return;
     // **Parameters first and in order**: cdb counts off the procedure's arguments from the top.
     for (const Local &l : *f.locals)
-        if (l.scope == scope && l.isParam) writeObject(r, l, f.frameBias, f.frameBaseReg == 3 ? kCvAmd64Rbx : kCvAmd64Rbp, types, spell);
+        if (l.scope == scope && l.isParam && !inRegister(f, l)) writeObject(r, l, f.frameBias, f.frameBaseReg == 3 ? kCvAmd64Rbx : kCvAmd64Rbp, types, spell);
     for (const Local &l : *f.locals)
-        if (l.scope == scope && !l.isParam) writeObject(r, l, f.frameBias, f.frameBaseReg == 3 ? kCvAmd64Rbx : kCvAmd64Rbp, types, spell);
+        if (l.scope == scope && !l.isParam && !inRegister(f, l)) writeObject(r, l, f.frameBias, f.frameBaseReg == 3 ? kCvAmd64Rbx : kCvAmd64Rbp, types, spell);
+    // **The S_LOCALs after every other record of the scope**: dbghelp lists nothing of a scope that comes after an
+    // S_LOCAL and its S_DEFRANGEs but a block (measured, 2026-12-18) - parameters still first among them.
+    for (int pass = 0; pass < 2; pass++)
+        for (const Local &l : *f.locals)
+            if (l.scope == scope && l.isParam == (pass == 0))
+                if (const DwarfFunction::RegisterLocal *g = inRegister(f, l)) writeRegisterObject(r, l, *g, f.funclet == 0, types, spell);
+}
+
+// **A function walked in place of a call** in this file (DwarfFunction::inlined) carries a compiler-generated
+// S_LOCAL `$inlined`, last in its scope, which no code holds: gride-dbg reads it to tell a breakpoint on its lines that
+// the calls it would stop in may have been walked in place, and with no call left, that it will never stop (2.7, D7).
+void writeInlinedMark(Records &r, const DwarfFunction &f) {
+    if (!f.inlined || f.funclet != 0) return;
+    std::string &o = r.out();
+    r.begin(kSLocal);
+    num(o, "  .long", 0x74);      // T_INT4: a type dbghelp reads, for a name that holds nothing
+    num(o, "  .short", kCvLvarCompGen);
+    name(o, "$inlined");
+    r.end();
 }
 
 void writeScope(Records &r, const DwarfFunction &f, int scope, CodeViewTypes &types, const Spell &spell);
@@ -203,7 +262,8 @@ void writeFunction(Records &r, const DwarfFunction &f, int id, CodeViewTypes &ty
     r.begin(f.external ? kSGProc32 : kSLProc32);
     line(o, "  .long 0, 0, 0");
     line(o, "  .long " + f.codeEnd + "-" + f.symbol);
-    line(o, "  .long " + f.prologEnd + "-" + f.symbol);
+    // DbgStart: after the parameters are stored (2.7, D6), where gride-dbg stops for the function's first line.
+    line(o, "  .long " + (f.bodyStart.empty() ? f.prologEnd : spell(f.bodyStart)) + "-" + f.symbol);
     line(o, "  .long " + f.codeEnd + "-" + f.symbol);
     // A funclet has no type of its own, as cl writes it (T_NOTYPE).
     num(o, "  .long", f.funclet != 0 ? 0u : procedureType(f, types));
@@ -222,6 +282,7 @@ void writeFunction(Records &r, const DwarfFunction &f, int id, CodeViewTypes &ty
 
     if (f.funclet != 0) writeFuncletScope(r, f, types, spell);
     else writeScope(r, f, 0, types, spell);
+    writeInlinedMark(r, f);
 
     r.begin(kSEnd);
     r.end();

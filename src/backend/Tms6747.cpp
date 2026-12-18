@@ -2357,6 +2357,10 @@ void Tms6747::walkBody(const Function &fn) {
     // -g: each block's begin and end label, so its variables can be tagged with the code they live in
     if (lineSource() != nullptr) resetBlocks(fn.blocks());
     fn.body().accept(*this);
+    // -g (2.8, D10): the closing brace has a line of its own, as cl6x writes it, so the code after the last
+    // statement - an `if` that was not taken, the epilogue - is not the last statement's line
+    if (lineSource() != nullptr)
+        if (const Block *b = dynamic_cast<const Block *>(&fn.body())) markLine(b->endPos());
     // Falling off the end returns 0 - main's C99 meaning, and what the other
     // backends do for every function - or the result pointer for a struct.
     if (sretSlot_ != 0) { localAddr(sretSlot_, "A4"); out_ << "\tLDW\t*A4, A4\n\tNOP\t4\n"; }
@@ -2413,6 +2417,30 @@ bool Tms6747::declaresAnything(const Function &fn, int scope) const {
     for (std::size_t b = 1; b < bs.size(); b++)
         if (bs[b].parent == scope && declaresAnything(fn, static_cast<int>(b))) return true;
     return false;
+}
+
+// -g (2.8, the full-scale audit's D11): every object the file defines at namespace scope - extern, static or in a
+// namespace (named as written, geo::depth) - and every static data member, as a DW_TAG_variable outside any
+// subprogram, located at its symbol, so the debugger prints and watches it as a local; after the functions, so no
+// subprogram is open. What the compiler makes itself (a vtable, a typeinfo and its name, a guard, a function's
+// static, which is tagged in its function) is left out: its name is its symbol, or holds a '$'.
+void Tms6747::emitGlobalVariables(const Program &program) {
+    if (lineSource() == nullptr) return;
+    std::set<std::string> inFunctions;
+    for (const Function &fn : program.functions)
+        for (const Local &l : fn.locals()) if (!l.staticName.empty()) inFunctions.insert(l.staticName);
+    std::ostringstream o;
+    for (const Global &g : program.globals) {
+        if (g.type == nullptr || g.type->isFunction() || g.name.empty() || g.symbol.empty()) continue;
+        if (g.name.find('$') != std::string::npos || g.symbol.find('$') != std::string::npos || inFunctions.count(g.symbol)) continue;
+        if (g.name.compare(0, 2, "_Z") == 0 || g.name.compare(0, 2, "__") == 0 || g.name[0] == '.' || g.name.compare(0, 2, "L$") == 0) continue;
+        std::string name = g.name;
+        for (char &c : name) if (c == '"') c = '\'';
+        o << "\t.dwtag\tDW_TAG_variable, DW_AT_name(\"" << name << "\"), DW_AT_type(\"" << g.type->describe()
+          << "\"), DW_AT_location[DW_OP_addr " << symName(g.symbol) << "]\n";
+        noteType(g.type);
+    }
+    file_ += o.str();
 }
 
 // A type and every type it is made of, each once: an array's element, what a pointer or a reference
@@ -2715,6 +2743,7 @@ void Tms6747::run(const Program &program) {
         file_ += "\t.text\n__cregister_set_" + r + ":\n\tMV\tA4, B4\n\tB\tB3\n\tMVC\tB4, " + r + "\n\tNOP\t4\n";
     if (program.usesFlagExchange)
         file_ += "\t.text\n__cxx1_flag_exchange:\n\tLDBU\t*A4, A5\n||\tB\tB3\n\tSTB\tB4, *A4\n\tNOP\t3\n\tMV\tA5, A4\n";
+    emitGlobalVariables(program);
     emitTypes();
     // Dynamic initialisation: the init function's address in .init_array,
     // which the EABI's start-up code - and the VM6747 emulator - walk before

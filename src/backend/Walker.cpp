@@ -125,6 +125,12 @@ std::size_t Walker::openingBrace(std::size_t pos) const {
 
 void Walker::visit(const ExprStmt &n) { markLine(n); n.expr().accept(*this); }
 
+void Walker::markBackEdge(const Stmt &body, std::size_t loopPos) {
+    if (!marksBackEdge() || lines_ == nullptr) return;
+    const Block *b = dynamic_cast<const Block *>(&body);
+    markLine(b != nullptr && b->endPos() != 0 ? b->endPos() : loopPos);
+}
+
 void Walker::resetBlocks(const std::vector<int> &parents) {
     blocks_.clear();
     marks_.clear();
@@ -150,7 +156,7 @@ void Walker::openBlock(int scope) {
     marks_.push_back(m);
 }
 
-void Walker::closeBlock(int scope) {
+void Walker::closeBlock(int scope, bool kept) {
     if (lines_ == nullptr || scope <= 0) return;
     if (static_cast<std::size_t>(scope) >= blocks_.size()) return;
     if (marks_.empty()) return;
@@ -163,7 +169,7 @@ void Walker::closeBlock(int scope) {
     defineBlockLabel(blocks_[scope].end);
     notCode_ += emittedSize() - before;
 
-    if (!code) {
+    if (!code && !kept) {
         blocks_[scope].begin.clear();
         blocks_[scope].end.clear();
     }
@@ -231,6 +237,7 @@ void Walker::visit(const While &n) {
     genTruth(n.cond());
     branchIfZero(label("end", id));
     n.body().accept(*this);
+    markBackEdge(n.body(), n.pos());
     jump(label("begin", id));
     defineLabel(label("end", id));
     jumps_.pop_back();
@@ -256,7 +263,7 @@ void Walker::visit(const For &n) {
     if (n.step()) {
         markLine(n);
         n.step()->accept(*this);
-    }
+    } else markBackEdge(n.body(), n.pos());
     jump(label("begin", id));
     defineLabel(label("end", id));
     closeBlock(n.scope());
@@ -272,6 +279,8 @@ void Walker::visit(const DoWhile &n) {
     defineLabel(label("begin", id));
     n.body().accept(*this);
     defineLabel(label("step", id));
+    // the condition after the body's `}`, on its line: `} while (c);`
+    if (dynamic_cast<const Block *>(&n.body()) != nullptr) markBackEdge(n.body(), 0);
     genTruth(n.cond());
     branchIfNotZero(label("begin", id));
     defineLabel(label("end", id));
@@ -550,7 +559,12 @@ void Walker::msTryStatement(const Try &n) {
         row.funclet = openFunclet(h.pos, false);
         const int number = funcletNo_;
         msCurState_ = hstate;
+        // **The caught object is the funclet's alone** (2.7, the full-scale audit's D21 a): its scope a block inside
+        // the funclet, from where rbp is the parent's to the funclet's end - before, a scope with no range of its own, it
+        // was listed in the parent's for the whole function, `e` pointing at whatever was in the slot.
+        openBlock(h.scope);
         h.body->accept(*this);
+        closeBlock(h.scope, true);
         msCurState_ = parent;
         endFunclet(resume);
         leaveFunclet();

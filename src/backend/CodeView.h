@@ -12,7 +12,12 @@
 // S_FRAMEPROC, S_REGREL32 off RBP per parameter and local, S_BLOCK32 per block,
 // S_END, then `.cv_linetable`; S_GDATA32 or S_LDATA32 per global. A handler funclet is a
 // typeless S_LPROC32 of its own over the parent's frame, named `` `f'::`1'::catch$0 `` as cl
-// names it, holding the blocks walked inside it (1.29).
+// names it, holding the blocks walked inside it (1.29) - the handler's own, with its caught
+// object, among them (2.7). A procedure's DbgStart is after its parameters are stored (2.7).
+// At -O1/-O2 a local the allocator keeps in a register is an S_LOCAL with an S_DEFRANGE_REGISTER
+// per stretch the register holds it alone, or none (optimised away); the S_LOCALs come after a
+// scope's other records, dbghelp listing nothing of the scope after them but its blocks; a
+// function walked in place of a call carries a compiler-generated S_LOCAL `$inlined` (2.7).
 
 // The line entries are the spelling's: CoffSpelling writes `.cv_file`, `.cv_func_id`
 // and `.cv_loc` where GnuSpelling writes `.file` and `.loc`. A mergeable function's

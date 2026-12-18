@@ -412,12 +412,17 @@ public:
     // beside a constexpr function's return.
     void setDeclarative() { declarative_ = true; }
     bool declarative() const { return declarative_; }
+    // Where its closing brace is, for a compound statement the source wrote (0 for a block the parser makes): the C6747's
+    // -g gives a loop's branch back and a function's end that line (2.8, the full-scale audit's D10).
+    std::size_t endPos() const { return endPos_; }
+    void setEndPos(std::size_t p) { endPos_ = p; }
     void accept(Visitor &v) const override { v.visit(*this); }
 private:
     std::vector<StmtPtr> body_;
     int scope_ = -1;
     bool unwindCleanup_ = false;
     bool declarative_ = false;
+    std::size_t endPos_ = 0;
 };
 
 class If final : public Stmt {
@@ -570,6 +575,7 @@ struct MsHandler {
     std::string orNullptr;     // a pointer handler: nullptr_t's descriptor, a second row to the same funclet
     StmtPtr body;
     std::size_t pos = 0;       // where `catch` is written: the line the funclet's entry is named by under -g (1.29)
+    int scope = 0;             // the handler's own scope, which holds the caught object: -g's block in the funclet (2.7)
 };
 
 class Try final : public Stmt {

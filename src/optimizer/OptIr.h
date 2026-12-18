@@ -67,6 +67,13 @@ struct Instr {
     // word, the convention's whole set is read.
     RegSet args = 0;
     bool exactArgs = false;
+    // **-g's: the promoted local this instruction writes** (its frame slot's displacement; 0 for none), set by the
+    // allocator where it gives the local a register (2.7, the full-scale audit's D7). A pass that keeps the value
+    // keeps the word; one that writes the register anew writes none, and the local is then not described there.
+    // `homeLost`: a pass took this write away and moved what it did into the uses (fold-offsets, fold-index), so the
+    // register no longer holds the local's value where it is read.
+    long long home = 0;
+    bool homeLost = false;
 };
 
 // Everything between functionBegin and functionEnd; an event is a spelling

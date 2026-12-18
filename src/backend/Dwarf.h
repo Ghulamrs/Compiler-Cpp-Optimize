@@ -37,6 +37,20 @@ struct DwarfFunction {
     // measured `frameBias - offset` up from it; -1 is the target's frame pointer and the plain `-offset`.
     int frameBaseReg = -1;
     int funclet = 0;  // which handler funclet: an S_LPROC32 of its own
+
+    // CodeView's (2.7, the full-scale audit's D6 and D7). The label after the parameters are stored, S_GPROC32's
+    // DbgStart (empty: prologEnd, a funclet's); the locals the optimizer keeps in a register, by Local::offset, each
+    // with the label pairs where the register holds it (none: optimised away); and whether the function was walked in
+    // place of a call somewhere in this file (the inliner's), which a debugger tells a breakpoint on its lines.
+    struct RegisterLocal {
+        int offset;
+        int reg;                    // the optimizer's number: rax 0, rcx 1, rdx 2, rbx 3, rsp, rbp, rsi 6, rdi 7, r8 ...
+        std::vector<std::pair<std::string, std::string>> ranges;
+    };
+    std::string bodyStart;
+    std::vector<RegisterLocal> registers;
+    std::string plainSymbol;
+    bool inlined = false;
 };
 
 struct DwarfGlobal {

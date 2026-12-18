@@ -81,7 +81,8 @@ bool shrink(Stream &s, Flow &f, const Convention &c) {
             if (en.kind != Entry::Ins || en.dead) continue;
             f.joinPads(b, k, live);
             if (scaleByOne(en.ins) && !live.flags) { en.dead = changed = true; continue; }
-            if (shorter(en.ins, live.wide, live.flags)) { f.effects[k] = effectsOf(en.ins, c); changed = true; }
+            const long long home = en.ins.home;     // the same value, so the same local's (Instr::home)
+            if (shorter(en.ins, live.wide, live.flags)) { en.ins.home = home; f.effects[k] = effectsOf(en.ins, c); changed = true; }
             live.step(f.effects[k]);
         }
     }

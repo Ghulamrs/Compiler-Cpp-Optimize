@@ -38,6 +38,8 @@ struct Function {
     std::vector<int> homes;
     std::vector<Local> slots;
     bool promoted = false;          // whether any local left its slot for a register
+    // The promoted locals the allocator gave a register: the slot's displacement and the register (Instr::home).
+    std::vector<std::pair<long long, int>> registerLocals;
     // The walker's temporaries: every slot at this displacement or below is
     // one, written once per value and read once, by nothing else. 0: none.
     long long tempFrom = 0;

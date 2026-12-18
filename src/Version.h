@@ -940,9 +940,26 @@
 // Fable 5.2's review, docs\reviews\mending-2026-12\WP2.4-fable-review.md.)
 // Here 2.6 is GRIDE's 2.5 and 2.6 brought onto this tree's 2.5, which holds the std::nothrow fix as well; GRIDE's
 // 2.6 is a number this tree had not used, so the merge keeps it.
-#define CXX1_VERSION      "2.6"
-#define CXX1_SEAL_DATE    "16-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-2.6.dat"
+//
+// 2.7 (2026-12-18, the mending plan's WP2.5, items D6, D7 and D21 a of the full-scale audit), CodeView only: a
+// procedure's DbgStart is after its parameters are stored, so a stop at a one-line function's line reads them; at
+// -O1/-O2 a local the allocator keeps in a register is an S_LOCAL with an S_DEFRANGE_REGISTER for each stretch where
+// the register holds it alone (the optimizer's placeRegisters), and no S_REGREL32 that read the slot it was never
+// in; one the register does not hold alone, one in a funclet, and one whose frame store a pass took away is an
+// S_LOCAL with no range - optimised away to a debugger; a function walked in place of a call in its file carries a
+// compiler-generated S_LOCAL `$inlined`, for gride-dbg's breakpoint note; the catch variable is listed only in its
+// handler's block inside the catch funclet. S_REGREL32 off rbx (a realigned frame) names rbx, 329 (331, rdx, before).
+// -g still changes no instruction.
+// 2.8 (2026-12-18, the mending plan's WP2.6, items D10 and D11 of the full-scale audit), the C6747's -g only: a
+// loop's branch back has a .dwpsn of its own - the body's closing brace (a compound statement now knows where its
+// `}` is), or the loop's line when the body is one statement - and so has a function's closing brace, as cl6x
+// writes it, so a step over an `if` that was not taken no longer shows the `if` body's last line (D10); every object
+// defined at namespace scope and every static data member is a DW_TAG_variable at its symbol, named as written
+// (geo::depth), outside any subprogram, so sim6747 and vm6747 print and watch it (D11).
+// Here 2.8 is GRIDE's 2.7 and 2.8 brought onto this tree's 2.6, the std::nothrow fix with them; 2.8 is unused here.
+#define CXX1_VERSION      "2.8"
+#define CXX1_SEAL_DATE    "18-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-2.8.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

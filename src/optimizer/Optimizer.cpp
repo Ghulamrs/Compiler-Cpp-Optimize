@@ -1,10 +1,13 @@
 #include "Optimizer.h"
 
 #include "OptDeclines.h"
+#include "OptEffects.h"
 #include "OptPipeline.h"
 
 #include <algorithm>
 #include <cassert>
+#include <map>
+#include <set>
 #include <utility>
 
 using opt::Entry;
@@ -82,6 +85,9 @@ void Optimizer::functionBegin(const std::string &name, bool exported, bool merge
     fn_.inlineTop = 0;
     fn_.saves.clear();
     fn_.promoted = false;
+    fn_.registerLocals.clear();
+    places_.clear();
+    lostStores_.clear();
     fn_.tempFrom = 0;
     fn_.tempBase = fn_.tempCount = 0;
     fn_.shared = opt::SharedSlots();
@@ -203,6 +209,9 @@ void Optimizer::flush() {
     if (fn_.stream.empty()) return;
     if (fn_.prologueAt < 0) opt::noteDecline("no-prologue-no-frame-passes", fn_.name);
     improve(fn_);
+    places_.clear();
+    lostStores_.clear();
+    if (describe_) placeRegisters(fn_);
     replay(fn_.stream);
     for (const opt::Stream &f : funclets_) replay(f);
     frameSize_ = fn_.size;
@@ -211,6 +220,136 @@ void Optimizer::flush() {
     fn_.regions.clear();       // written out with the labels they name
     fn_.props = opt::kPropPhysical;   // a new stream: the flow describes nothing yet
     fn_.prologueAt = -1;       // written out: from here on the frame is what it is
+}
+
+// **Where each local the allocator gave a register is in it, as the passes left the code** (2.7, the full-scale
+// audit's D7). The register holds the local wherever it is live - some path still reads what is in it - provided
+// nothing but the local's own writes (Instr::home) ever puts anything there: a call that only clobbers it, and the
+// restore of a preserved register before the return, are let pass, since nothing reads it after them as the local.
+// A register another value shares, or one a pass moved a write of the local out of (homeLost), is not described
+// at all, and the debugger says the local is optimised away - never a value that is not the local's. Liveness is
+// the flow's own, but the return reads no preserved register for this (the caller's value is not the local), and
+// a stretch is closed every 4000 instructions, S_DEFRANGE_REGISTER's length being 16 bits of bytes.
+void Optimizer::placeRegisters(opt::Function &fn) {
+    using namespace opt;
+    std::map<long long, int> regOf;
+    for (const std::pair<long long, int> &p : fn.registerLocals) {
+        std::map<long long, int>::iterator it = regOf.find(p.first);
+        if (it == regOf.end()) regOf[p.first] = p.second;
+        else if (it->second != p.second) it->second = -1;
+    }
+    Stream &s = fn.stream;
+    // **A frame store a pass took away** (remove-dead-stores, mostly) leaves the slot holding what was there before:
+    // a local whose slot it is, the walker says optimised away, rather than show that (`this = 0` at -O2, D7).
+    for (const Entry &e : s)
+        if (e.kind == Entry::Ins && e.dead && e.ins.operands == 2 && e.ins.b.isMem() && e.ins.b.reg.id == RBP &&
+            e.ins.b.scale == 0 && (rolesOf(e.ins).b & kWrite))
+            lostStores_.push_back(e.ins.b.disp);
+    if (regOf.empty()) return;
+    std::map<int, long long> saveOf;
+    for (const SavedReg &sv : fn.saves) saveOf[parseReg(sv.reg).id] = sv.disp;
+    RegSet mine = 0;
+    std::vector<VarPlace> found;
+    for (const std::pair<const long long, int> &rl : regOf) {
+        VarPlace place;
+        place.disp = rl.first;
+        place.reg = rl.second;
+        const int r = rl.second;
+        bool alone = r >= 0 && r < kGprs && !frameReg(r);
+        // **A copy into the local the passes took away** (`i++`: the sum made in a temporary the copy-coalescer gave
+        // the local's register, then the copy back, dead): the write before it in its block is the local's own.
+        std::set<int> adopted;
+        for (int k = 0; alone && k < static_cast<int>(s.size()); ++k) {
+            const Entry &e = s[k];
+            if (e.kind != Entry::Ins || !e.dead || e.ins.home != rl.first || e.ins.homeLost || e.ins.operands != 2 ||
+                !e.ins.a.isReg(r) || !e.ins.b.isReg(r))
+                continue;
+            for (int j = k - 1; j >= 0; --j) {
+                if (s[j].kind == Entry::Label) break;
+                if (s[j].kind != Entry::Ins || s[j].dead) continue;
+                const Effects ej = effectsOf(s[j].ins, fn.convention);
+                if (ej.control) break;
+                if ((ej.writes | ej.partial) & bit(r)) { adopted.insert(j); break; }
+            }
+        }
+        for (int k = 0; alone && k < static_cast<int>(s.size()); ++k) {
+            const Entry &e = s[k];
+            if (e.kind != Entry::Ins || adopted.count(k) != 0) continue;
+            if (e.ins.home == rl.first && e.ins.homeLost) { alone = false; if (getenv("CPP11_TRACE_PLACES")) fprintf(stderr, "[place %s %lld: lost %d]\n", fn.name.c_str(), rl.first, k); break; }
+            if (e.dead) continue;
+            const Effects eff = effectsOf(e.ins, fn.convention);
+            if (!((eff.writes | eff.partial) & bit(r)) || e.ins.home == rl.first) continue;
+            if (opcodeOf(e.ins.m).kind == Opcode::Call && !(fn.convention.returned & bit(r))) continue;
+            const std::map<int, long long>::const_iterator sv = saveOf.find(r);
+            if (sv != saveOf.end() && e.ins.operands == 2 && e.ins.b.isReg(r) && e.ins.a.isMem() &&
+                e.ins.a.reg.id == RBP && e.ins.a.disp == sv->second)
+                continue;
+            alone = false;
+            if (getenv("CPP11_TRACE_PLACES")) fprintf(stderr, "[place %s %lld r%d: written by %d]\n", fn.name.c_str(), rl.first, r, k);
+        }
+        if (alone) mine |= bit(r);
+        else place.reg = -1;
+        found.push_back(place);
+    }
+    // Live-in at each instruction, for the registers that are some local's alone.
+    std::vector<RegSet> liveIn(s.size(), 0);
+    if (mine != 0) {
+        const RegSet kept = mine & fn.convention.returned;
+        FlowOf<Entry> g;
+        g.build(s, [&](const Instr &i) {
+            Effects e = effectsOf(i, fn.convention);
+            if (opcodeOf(i.m).kind == Opcode::Ret) e.reads &= ~(mine & ~kept);
+            return e;
+        }, fn.regions);
+        g.live(s);
+        for (int b = 0; b < static_cast<int>(g.blocks.size()); ++b) {
+            const Block &blk = g.blocks[b];
+            Live live = blk.out;
+            for (int k = blk.end - 1; k >= blk.begin; --k) {
+                if (s[k].kind != Entry::Ins || s[k].dead) continue;
+                g.joinPads(b, k, live);
+                live.step(g.effects[k]);
+                liveIn[k] = live.regs & mine;
+            }
+        }
+    }
+    // The stretches, as labels before the entries they start and end at.
+    std::vector<std::pair<int, std::string>> labels;
+    for (VarPlace &place : found) {
+        if (place.reg >= 0) {
+            const RegSet want = bit(place.reg);
+            std::string open;
+            int count = 0;
+            for (int k = 0; k <= static_cast<int>(s.size()); ++k) {
+                const bool end = k == static_cast<int>(s.size());
+                if (!end && (s[k].kind != Entry::Ins || s[k].dead)) continue;
+                const bool live = !end && (liveIn[k] & want) != 0;
+                if (!open.empty() && (!live || ++count >= 4000)) {
+                    const std::string close = ".Lvar." + std::to_string(++placeLabels_);
+                    labels.push_back(std::make_pair(k, close));
+                    place.ranges.push_back(std::make_pair(open, close));
+                    open = live ? close : std::string();
+                    count = 0;
+                } else if (open.empty() && live) {
+                    open = ".Lvar." + std::to_string(++placeLabels_);
+                    labels.push_back(std::make_pair(k, open));
+                    count = 0;
+                }
+            }
+        }
+        places_.push_back(place);
+    }
+    // In from the back, so each position is still the entry it was measured at.
+    std::stable_sort(labels.begin(), labels.end(),
+                     [](const std::pair<int, std::string> &x, const std::pair<int, std::string> &y) { return x.first > y.first; });
+    for (const std::pair<int, std::string> &l : labels) {
+        Entry e;
+        e.kind = Entry::Event;
+        const std::string name = l.second;
+        e.event = [name](Spelling &sp) { sp.defLabel(name); };
+        e.debug = true;
+        s.insert(s.begin() + l.first, std::move(e));
+    }
 }
 
 void Optimizer::replay(const opt::Stream &s) {

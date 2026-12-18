@@ -492,6 +492,20 @@ bool Allocator::run() {
     for (int p = 0; p < nHomes_; ++p) moved = moved || colour_[p] != homes_[p];
     for (int p = nHomes_; p < n_; ++p) moved = moved || colour_[p] >= 0;
     addSaves();
+    // **-g's record of where each promoted local went** (2.7, D7): its register, and the instructions that write it
+    // marked as the local's, before the pseudos are gone - Optimizer::flush reads the stream's end state from these.
+    for (int p = nHomes_; p < n_; ++p)
+        if (colour_[p] >= 0) fn_.registerLocals.push_back(std::make_pair(fn_.slots[p - nHomes_].disp, colour_[p]));
+    for (Entry &e : fn_.stream) {
+        if (e.kind != Entry::Ins || e.dead) continue;
+        const Roles roles = rolesOf(e.ins);
+        for (const Operand *o : {&e.ins.a, &e.ins.b}) {
+            const unsigned role = o == &e.ins.a ? roles.a : roles.b;
+            if (!(role & kWrite) || o->kind != Operand::Register || !isPseudo(o->reg.id)) continue;
+            const int p = indexOf(o->reg.id);
+            if (p >= nHomes_ && p < n_ && colour_[p] >= 0) e.ins.home = fn_.slots[p - nHomes_].disp;
+        }
+    }
     Webs::assign(fn_, colour_);
     const bool dropped = Webs::dropSelfCopies(fn_);
     return moved || dropped;

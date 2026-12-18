@@ -1,7 +1,7 @@
 ©2026 G. R. Akhtar - C++03 with C++11 extensions
-Release seal, version 2.6, sealed 16-12-2026
+Release seal, version 2.8, sealed 18-12-2026
 Written by tools/seal; check it with `tools/seal check`.
-CRC32  size  file - 234 files, seal 56F1BA2F
+CRC32  size  file - 234 files, seal 514E44BC
 ------------------------------------------------------------------
 15E8C3C6     10082  include/__allocator
 05AD0D12     17566  include/__hashtable
@@ -130,7 +130,7 @@ E0710D14      1922  lib/win/malloc.h
 9922431B       628  lib/win/process.h
 52EC9C34      7802  lib/win/windows.h
 E2176CD4      1544  src/Abi.h
-4BE1FFFE     35592  src/Ast.h
+63880191     36077  src/Ast.h
 DAE23638     89869  src/Driver.cpp
 7E73B7E6      5163  src/Driver.h
 747E4556     31591  src/Lexer.cpp
@@ -146,28 +146,28 @@ EEFD6CD6      3649  src/Operator.cpp
 FE31BE45      4395  src/Source.h
 A370312C     29490  src/Type.cpp
 861CA96E     39941  src/Type.h
-CC66FE6A     93117  src/Version.h
+940237CE     94854  src/Version.h
 153E8FB1     56075  src/backend/Arm64Darwin.cpp
 E5E839B0      6464  src/backend/Arm64Darwin.h
 D34AF096      6793  src/backend/Backend.cpp
 1D66955D      3405  src/backend/Backend.h
-C93B1C19     14069  src/backend/CodeView.cpp
-FB874AF5      2333  src/backend/CodeView.h
+3CCE6A39     17728  src/backend/CodeView.cpp
+F3A58DE3      2847  src/backend/CodeView.h
 703DCA48      9821  src/backend/CodeViewTypes.cpp
 3AD9C10E      2038  src/backend/CodeViewTypes.h
 277BCDF6     17188  src/backend/Dwarf.cpp
-DEE419EB      1870  src/backend/Dwarf.h
+0FD0EE10      2714  src/backend/Dwarf.h
 E7D71521     78347  src/backend/Masm.cpp
 2A715C11     10364  src/backend/Masm.h
 1E20846B     20259  src/backend/MasmReservedWords.inc
 DA89B51D     24992  src/backend/Spelling.cpp
 54802D48     19052  src/backend/Spelling.h
-F065BCB0    146521  src/backend/Tms6747.cpp
-0C1CC5EE     18069  src/backend/Tms6747.h
-1069F95E     30203  src/backend/Walker.cpp
-A146420B     13038  src/backend/Walker.h
-32EB5BC5    121603  src/backend/X86_64Linux.cpp
-ED34EF14     16490  src/backend/X86_64Linux.h
+D6E6BBD9    148543  src/backend/Tms6747.cpp
+1EFAFEE8     18403  src/backend/Tms6747.h
+E9C9A177     31131  src/backend/Walker.cpp
+3F9B91A6     13613  src/backend/Walker.h
+807BEA95    124184  src/backend/X86_64Linux.cpp
+782D88CB     16620  src/backend/X86_64Linux.h
 FF5CA593      3527  src/backend/X86_64Windows.cpp
 48F6BBC1      1344  src/backend/X86_64Windows.h
 F3CC1847      1688  src/main.cpp
@@ -181,7 +181,7 @@ C896608A       390  src/optimizer/DivMagic.h
 BDFDD3CD      9505  src/optimizer/Inliner.cpp
 C090BB4B      3546  src/optimizer/Inliner.h
 D1F01880      4395  src/optimizer/Mir.h
-57B3F71B     22236  src/optimizer/MirAlloc.cpp
+6633CF45     23160  src/optimizer/MirAlloc.cpp
 D28434BF      4813  src/optimizer/MirAlloc.h
 42E74B7E      1411  src/optimizer/MirLocals.cpp
 72746C9C       481  src/optimizer/MirLocals.h
@@ -199,25 +199,25 @@ B4251DAB      1287  src/optimizer/OptDataflow.h
 566C7FDE       522  src/optimizer/OptFlow.cpp
 59C50F92       485  src/optimizer/OptFlow.h
 1A3D4A6D      8061  src/optimizer/OptFrame.cpp
-0F4ED355      3581  src/optimizer/OptFunction.h
+B2D0F6B3      3756  src/optimizer/OptFunction.h
 E760763C     30718  src/optimizer/OptHoist.cpp
 BCFF3795      4664  src/optimizer/OptIr.cpp
-EDA2835A      3124  src/optimizer/OptIr.h
+FF52AB7F      3712  src/optimizer/OptIr.h
 EB7365F2     10223  src/optimizer/OptJumps.cpp
 F038B8AD      1155  src/optimizer/OptLoops.cpp
 61E53FC6      1110  src/optimizer/OptLoops.h
-50EAEF03     11783  src/optimizer/OptMemory.cpp
+F06FBF6B     12033  src/optimizer/OptMemory.cpp
 F342C731      6855  src/optimizer/OptPass.cpp
 7EF6014C      3787  src/optimizer/OptPass.h
 51735B57      4567  src/optimizer/OptPasses.h
 61BCD4B7     11651  src/optimizer/OptPipeline.cpp
 341C22B5       286  src/optimizer/OptPipeline.h
-AF93633B      4080  src/optimizer/OptShrink.cpp
+B0EAACEF      4206  src/optimizer/OptShrink.cpp
 F230FE47      6878  src/optimizer/OptTable.cpp
 06DEFBBE      3390  src/optimizer/OptTable.h
 57051B05     29814  src/optimizer/OptValues.cpp
-4334499F     12391  src/optimizer/Optimizer.cpp
-85291A37      6936  src/optimizer/Optimizer.h
+46C37BC1     19869  src/optimizer/Optimizer.cpp
+7A51A08B      8196  src/optimizer/Optimizer.h
 9416D435     71657  src/parser/Parser.cpp
 BC29A911    233188  src/parser/Parser.h
 60149FAB    347503  src/parser/ParserClass.cpp
@@ -231,7 +231,7 @@ A95284C2     40438  src/parser/ParserExprLambda.cpp
 BCA7988F      1627  src/parser/ParserInternal.h
 2DF2D24C     82217  src/parser/ParserOperator.cpp
 809F12DA    119321  src/parser/ParserOverload.cpp
-D5825746    170113  src/parser/ParserStmt.cpp
+4DEC4AF6    170232  src/parser/ParserStmt.cpp
 607B2F03    373831  src/parser/ParserTemplate.cpp
 21376AFF    167063  src/parser/ParserTopLevel.cpp
 09D0308D     31464  src/parser/ParserTraits.cpp
