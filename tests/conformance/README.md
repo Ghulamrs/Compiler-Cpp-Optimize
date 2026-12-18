@@ -56,6 +56,7 @@ clang++ 22.1 `-std=c++11 -pedantic-errors` on cpp11's own headers; every valid c
 | `pos\p171` | 1 + 0 | RTS6x 1.6's, no change of the compiler: an `exception_ptr` keeps its exception in being past the handler and until the last pointer goes, also when that is inside a handler of it; `rethrow_exception` three times from one pointer, and two and three deep while the exception is being handled; `throw;` of an exception thrown from its pointer; pointers copied, swapped and assigned to themselves; `uncaught_exception` on the way and in the handler; the dynamic type kept; a second exception handled meanwhile. Written so that a runtime that copies the exception (Microsoft's) and one that does not (RTS6x) print the same (Fable 5.2, 2026-11-18) |
 | `pos\cls5`, `neg\cls5` | by batch | Phase 5's: classes, initialisation and statements - `b1` statement attributes, block-scope using-declarations and namespace aliases, postfix `++` on bit-fields, `[=, &b]`, braced default arguments, `: m{...}` and member initialisers for arrays and classes; `b2` using-declarations in a class, deleted destructors and virtuals, `= default` outside the class, `operator&&`/`\|\|`/`,`/`->*`; `b3` union member functions and members with special members of their own, static member arrays of classes, friend member functions of another class, loop conditions declaring an object, a braced list bound to a reference; `b4` the diagnostics: `main`, `sizeof`/`typeid`/arrays/references, `throw`/`catch` operands, overriders' exception specifications, operator and conversion declarations, default arguments, bases, `alignas`, linkage and redeclaration; `b5` access - the protected rule, destructors, `operator delete`, an elided copy - and constant expressions - overflow, shifts, constexpr references and constructors, a narrowing member initialiser; `b6` template declarations - parameter lists over redeclarations, defaults, partial specializations, names; `b7` a range-for over a member of a temporary; `b8` access to a class's typedefs and aliases; `b9` to its enumerators; `b10` functions only a friend declaration declares; `b11` literal types in constexpr signatures; `b12` a constructor against a conversion function; `b13` constant expressions over arrays, string literals, addresses and pointer members; `b14` static initializer_lists and class temporaries bound to static references; `b15` delegating constructors with a virtual base (Opus 5.5, 2026-11-02) |
 | `pos\q200` | 39 | Phase 8's Annex B: one program at each of its quantities - 256 nested blocks, statements, parentheses, declarators, conditional inclusions and includes, 1024-character identifiers, 256 parameters and arguments of a function and of a macro, a 65,536-character line and string, a 262,144-byte object, 16,384 case labels, data members and overriders, 4,096 enumerators, members, friends and access declarations, 1,024 direct bases, virtual bases, static members and template arguments, 6,144 member initialisers, 256 nested classes and scope qualifications, 1,024 nested linkage specifications, 512 recursive constexpr calls, 1,048,576 constant full-expressions, 1,024 nested instantiations, 256 handlers and 256 types in a throw list, 10 placeholders, 32 atexit and at_quick_exit functions, 65,536 external names and macros. Six that cl's own limits refuse are `own`; clang judged with its depth switches raised, and could not finish two (Fable 5.1, 2026-11-04) |
+| `pos\a1216`, `neg\a1216` | 9 + 3 | the full-scale audit of 2026-12-16 (Fable 5.2): its reproducers for cpp11 - C1's pointer stepped between two accesses (`H.c`, the C6747 at -O2), C2's 64-bit subscript (c90's fault; cpp11's guard), C3's register names with C linkage - which pass since cpp11 2.4 and asm6x 1.9; and, **known failing** until the package named in their note, C4's assembler words with C linkage (x86_64-windows only, WP2.4), C7 `arr->member`, C8 bit-field arms of `?:` and `,`, C13 `F f1, f2;`, C16's C headers, C17 `__restrict`, C15 fault A `#define NAME=5` (to be warned, check `warn`) and C23 a call of an `interrupt` function (all WP2.3). C21's lambda is refused as it should be; its words are `diagnostics\dg10`'s, known failing there too. Their baseline verdicts are today's, so the package that mends one sees it as fixed and freezes it (Fable 5.2 and Opus 5.5, 2026-12-16) |
 | `library` | 1781 names | the census: one translation unit per name of the C++11 synopsis of each header cpp11 ships |
 
 `cases.tsv` lists every case: `kind` pos or neg; `check` is `output` (the output and exit code must be cl's),
@@ -266,5 +267,31 @@ this machine.
 cpp11 2.3 (2026-12-16, the user: "Yes, as TI"): a macro defined again differently is a warning, and the later
 definition is taken - as TI's cl6x 8.2.2, 8.3.13 and 8.5.0 LTS do, and cl. A warning is a diagnostic
 ([intro.compliance]/2), so the program is still diagnosed as the standard asks; but it compiles, and this suite
-counts a neg case that compiles as accepted. p3pp's pq01, pq02, pq03 and pq31 are therefore "accepted" in `baseline.tsv`
+counts a neg case that compiles as accepted. p3pp's pq01, pq02, pq03 and pq31 were therefore "accepted" in `baseline.tsv`
  and `baseline-c6747.tsv` at every level, and their note in `cases.tsv` says why.
+
+The full-scale audit of 2026-12-16 (C24) found the README's "every ill-formed program refused" no longer true, and
+asked for the four to be judged in a class of their own. Since then their `check` is `warn`: an ill-formed program
+cpp11 takes on purpose, with a warning, as TI's compilers do. Such a case passes as "warned" - compiled, and a
+warning said - and the runners count it apart, on a line of its own (`neg-warn`); the baselines say "warned".
+a1216's c15a, `#define NAME=5`, is the fifth of the class, refused today and known failing until cpp11 2.5.
+
+The whole suite on x86_64-windows with cpp11 2.4 (2026-12-16, the audit's regression package): **1,204 of 1,210
+valid programs pass at `-O0`, and 1,203 at `-O2`**; the six that do not are a1216's known failing ones - five
+refused, and c4, which does not assemble on x86_64-windows (WP2.4; it passes on the C6747). At
+`-O2` q200's b34_placeholders_10 came out "blocked" - its program could not be started, held by the machine's
+antivirus as at every release since 1.78 - where the runner said "differs" before. **903 of 904 ill-formed programs
+are refused**: the one accepted is a1216's c23 (known failing). Of the five `warn` cases, pq01, pq02, pq03 and pq31
+are warned and c15a refused. (The run of the package's approval review, the whole suite, c4 in it.)
+
+## The runners' guards (the full-scale audit of 2026-12-16)
+
+- **Blocked, not differs (C27).** An executable the machine's antivirus holds or takes away showed as a wrong output.
+  `run-conformance.ps1` now links a program again when it has gone between the link and the run, and starts it once
+  more when it could not be started ("Access is denied", "being used by another process"); if the second try fails
+  the same way the verdict is `blocked`. `run-conformance.ps1 -SelfTest` locks one case's program against
+  execution (a deny entry for the user) and must report it blocked. c90's `run-c90.ps1` and the block's
+  `run-examples.ps1` do the same, each with its own `-SelfTest`.
+- **Long cases on the C6747 (C25).** p154's lr02 took about 500 s on sim6747 against the 600 s every case had.
+  `run-conformance-c6747.ps1` keeps a table, `$LongRuns`, of the cases known to run long and gives each its own
+  limit: 1,200 s for p154 lr02 and r125 op12. The whole C6747 suite is run before every Setup.

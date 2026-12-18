@@ -5,6 +5,9 @@
 #        cl's build gave on Windows, line ends aside (check "run": the exit code only). Otherwise refused,
 #        asm-fail, link-fail, differs, crash or timeout.
 #   neg: "refused" passes; "accepted" means cpp11 compiled an ill-formed program that needs a diagnostic.
+#   neg with check "warn": compiled with a warning, as TI's cl6x takes it, is "warned" and passes (run-conformance.ps1).
+# A few cases need minutes on the simulator: $LongRuns gives them a run limit of their own (the full-scale audit of
+# 2026-12-16, C25: p154's lr02 took about 500 s against the 600 s every case had).
 # The expected output is Windows': a case that prints what the C6747 rightly has otherwise (a size, a type's
 # range, what RTS6x documents it leaves out - docs\EXCLUSIONS.md) "differs" without being a defect. The verdicts
 # are a measurement to read, case by case, before any of them is called one.
@@ -22,6 +25,11 @@ param(
     [int]$RunSecs = 600,
     [switch]$Freeze
 )
+# set/group/case -> seconds, for the cases known to run long on sim6747 (measured on this machine, about half the limit)
+$LongRuns = @{
+    "p154/p154/lr02_random_engines_seed_seq_distributions" = 1200     # about 500 s at cpp11 2.3 (the audit, C25)
+    "r125/t13-opt/op12_string_building_perf"               = 1200     # minutes at -O0 (README)
+}
 Import-Module Microsoft.PowerShell.Utility
 $Cpp11 = (Resolve-Path $Cpp11).Path
 $tools = Split-Path -Parent $Cpp11
@@ -73,7 +81,7 @@ if (Test-Path $baseFile) { foreach ($b in (Import-Csv $baseFile -Delimiter "`t")
 
 # One shard's cases, in a job of its own.
 $work = {
-        param($mine, $root, $Out, $Cpp11, $tools, $cmd, $LevelsIn, $CompileSecs, $RunSecs)
+        param($mine, $root, $Out, $Cpp11, $tools, $cmd, $LevelsIn, $CompileSecs, $RunSecs, $LongRuns)
         $empty = Join-Path $Out "empty.stdin"; if (-not (Test-Path $empty)) { try { [IO.File]::WriteAllText($empty, "") } catch {} }
         # One tool with a time limit: exit code (-999 = timed out) and its stdout and stderr together.
         function run($exe, $argList, $log, $secs, $cwd) {
@@ -96,14 +104,16 @@ $work = {
             $tus = @(Join-Path $dir "$($c.case).cpp"); $part = Join-Path $dir "$($c.case).part.cpp"; if (Test-Path $part) { $tus += $part }
             $tag = "$($c.set).$($c.group).$($c.case)"
             $base = Join-Path $Out $tag
-            $row = [ordered]@{ set = $c.set; group = $c.group; case = $c.case; kind = $c.kind }
+            $row = [ordered]@{ set = $c.set; group = $c.group; case = $c.case; kind = $c.kind; check = $c.check }
+            $caseSecs = $RunSecs; $long = $LongRuns["$($c.set)/$($c.group)/$($c.case)"]; if ($long -and $long -gt $caseSecs) { $caseSecs = $long }
             foreach ($lv in @($LevelsIn -split ',')) {
                 $l = $lv.TrimStart('-')
-                $objs = @(); $bad = $null; $said = ""; $t = 0
+                $objs = @(); $bad = $null; $said = ""; $t = 0; $warned = $false
                 foreach ($tu in $tus) {
                     $t++; $s = "$base.$l.$t.s"; $o = "$base.$l.$t.obj"
                     $r = run $Cpp11 @("-nologo", "-S", "`"$tu`"", "-o", "`"$s`"", "-arch", "tms6747", $lv) "$base.$l.$t.build" $CompileSecs $Out
                     if ($t -eq 1) { $said = (($r.text -split "`r?`n") | Where-Object { $_ -match 'error' } | Select-Object -First 1) }
+                    if ($r.text -match '\bwarning: ') { $warned = $true; if ($c.check -eq "warn" -and -not $said) { $said = (($r.text -split "`r?`n") | Where-Object { $_ -match '\bwarning: ' } | Select-Object -First 1) } }
                     if ($r.rc -eq -999) { $bad = "timeout"; break }
                     if ($r.rc -lt 0 -or $r.rc -gt 1) { $bad = "crash"; break }
                     if ($r.rc -ne 0 -or -not (Test-Path $s)) { $bad = "refused"; break }
@@ -114,7 +124,7 @@ $work = {
                     $objs += "`"$o`""
                 }
                 if ($c.kind -eq "neg") {
-                    $row.$l = $(if ($bad -eq "refused") { "refused" } elseif ($null -eq $bad) { "accepted" } else { $bad })
+                    $row.$l = $(if ($bad -eq "refused") { "refused" } elseif ($null -eq $bad) { if ($c.check -eq "warn" -and $warned) { "warned" } else { "accepted" } } else { $bad })
                 } elseif ($bad) {
                     $row.$l = $bad
                 } else {
@@ -123,7 +133,7 @@ $work = {
                     Remove-Item ($objs -replace '"', '') -ErrorAction SilentlyContinue
                     if ($r.rc -ne 0 -or -not (Test-Path $prog)) { $row.$l = "link-fail"; $said = firstError $r.text; Remove-Item $prog -ErrorAction SilentlyContinue }
                     else {
-                        $rr = run "$tools\sim6747.exe" @("--run", "`"$prog`"") "$base.$l.run" $RunSecs $Out
+                        $rr = run "$tools\sim6747.exe" @("--run", "`"$prog`"") "$base.$l.run" $caseSecs $Out
                         Remove-Item $prog -ErrorAction SilentlyContinue
                         # line ends aside: the expected text is what a Windows program wrote
                         $want = [IO.File]::ReadAllText((Join-Path $dir "$($c.case).expected")) -replace "`r`n", "`n"
@@ -155,7 +165,7 @@ function runShards($list, $count) {
     for ($k = 0; $k -lt $count; $k++) {
         $mine = @(); for ($i = $k; $i -lt $list.Count; $i += $count) { $mine += $list[$i] }
         if ($mine.Count -eq 0) { continue }
-        $jobs += Start-Job -ScriptBlock $work -ArgumentList $mine, $PSScriptRoot, $Out, $Cpp11, $tools, $cmd, $Levels, $CompileSecs, $RunSecs
+        $jobs += Start-Job -ScriptBlock $work -ArgumentList $mine, $PSScriptRoot, $Out, $Cpp11, $tools, $cmd, $Levels, $CompileSecs, $RunSecs, $LongRuns
     }
     $jobs | Wait-Job | Out-Null
     $jobs | Receive-Job -ErrorAction SilentlyContinue | Out-Null
@@ -167,7 +177,7 @@ $again = @($cases | Where-Object { $f = Join-Path $Out "$($_.set).$($_.group).$(
 if ($again.Count -gt 0) { "$($again.Count) timed out, run again alone"; runShards $again 1 }
 
 $lvls = @(@($Levels -split ',') | ForEach-Object { $_.TrimStart('-') })
-$good = @{ pos = "pass"; neg = "refused" }
+function goodFor($c) { if ($c.kind -eq "pos") { "pass" } elseif ($c.check -eq "warn") { "warned" } else { "refused" } }
 $rows = @(foreach ($c in $cases) {
     $f = Join-Path $Out "$($c.set).$($c.group).$($c.case).row.json"
     if (Test-Path $f) { Get-Content $f -Raw | ConvertFrom-Json } else { [pscustomobject]@{ set = $c.set; group = $c.group; case = $c.case; kind = $c.kind } }
@@ -179,17 +189,17 @@ for ($i = 0; $i -lt $cases.Count; $i++) {
     $lines += "$($c.set)`t$($c.group)`t$($c.case)`t$($c.kind)`t" + (($lvls | ForEach-Object { $r.$_ }) -join "`t") + "`t" + (($lvls | ForEach-Object { $r."$_`_said" }) -join "`t")
     foreach ($l in $lvls) {
         $b = $baseline["$($c.set)/$($c.group)/$($c.case)"]
-        $was = $(if ($b) { $b.$l } else { $null }); $now = $r.$l; $want = $good[$c.kind]
+        $was = $(if ($b) { $b.$l } else { $null }); $now = $r.$l; $want = goodFor $c
         if ($null -eq $was) { continue }
         if ($was -ne $want -and $now -eq $want) { $fixed += "$l $($c.set)/$($c.group)/$($c.case): $was -> $now" }
         if ($was -eq $want -and $now -ne $want) { $regressed += "$l $($c.set)/$($c.group)/$($c.case): $was -> $now  $($r."$l`_said")" }
     }
 }
 $lines | Set-Content (Join-Path $Out "results.tsv")
-foreach ($k in "pos", "neg") {
+foreach ($k in "pos", "neg", "neg-warn") {
     foreach ($l in $lvls) {
-        $g = $rows | Where-Object { $_.kind -eq $k } | Group-Object $l | Sort-Object Name
-        "$k $l`: " + (($g | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ", ")
+        $g = @(for ($i = 0; $i -lt $cases.Count; $i++) { $kk = $(if ($cases[$i].check -eq "warn") { "neg-warn" } else { $cases[$i].kind }); if ($kk -eq $k) { $rows[$i] } }) | Group-Object $l | Sort-Object Name
+        if ($g) { "$k $l`: " + (($g | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ", ") }
     }
 }
 "fixed against the baseline: $($fixed.Count)"; $fixed | ForEach-Object { "  $_" }

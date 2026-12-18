@@ -1307,9 +1307,9 @@ p3pp	p3pp	pp39_ppnumbers_stringized	pass	pass
 p3pp	p3pp	pp40_string_concatenation_prefixes	pass	pass
 p3pp	p3pp	pp41_include_and_if_by_macro	pass	pass
 p3pp	p3pp	pp42_function_like_name_without_call	pass	pass
-p3pp	p3ppneg	pq01_macro_redefined_differently	accepted	accepted
-p3pp	p3ppneg	pq02_macro_redefined_white_space	accepted	accepted
-p3pp	p3ppneg	pq03_function_macro_redefined_parameter	accepted	accepted
+p3pp	p3ppneg	pq01_macro_redefined_differently	warned	warned
+p3pp	p3ppneg	pq02_macro_redefined_white_space	warned	warned
+p3pp	p3ppneg	pq03_function_macro_redefined_parameter	warned	warned
 p3pp	p3ppneg	pq04_object_macro_no_white_space	refused	refused
 p3pp	p3ppneg	pq05_undef_extra_tokens	refused	refused
 p3pp	p3ppneg	pq06_endif_extra_tokens	refused	refused
@@ -1336,7 +1336,7 @@ p3pp	p3ppneg	pq26_ppnumber_udl_with_e_sign	refused	refused
 p3pp	p3ppneg	pq27_undef_line	refused	refused
 p3pp	p3ppneg	pq28_define_file	refused	refused
 p3pp	p3ppneg	pq30_unterminated_call	refused	refused
-p3pp	p3ppneg	pq31_scope_redefinitions	accepted	accepted
+p3pp	p3ppneg	pq31_scope_redefinitions	warned	warned
 l7a	cstdlib	abs_overload_types	pass	pass
 l7a	cstdlib	cstdlib_names	pass	pass
 l7a	cstdlib	quick_exit_handlers	pass	pass
@@ -2106,3 +2106,15 @@ p197	p197neg	vn01_two_definitions_differing_by_a_volatile_parameter	refused	refu
 p198	p198	il01_inline_by_tis_and_gccs_spellings	pass	pass
 p199	p199	dc01_c_style_downcast_through_a_second_base	pass	pass
 p199	p199	ic01_constructor_template_inherited_through_two_levels	pass	pass
+a1216	a1216	c1_stepped_pointer	pass	pass
+a1216	a1216	c2_long_long_subscript	pass	pass
+a1216	a1216	c3_register_names	pass	pass
+a1216	a1216	c4_assembler_words	asm-fail	asm-fail
+a1216	a1216	c7_array_arrow	refused	refused
+a1216	a1216	c8_bitfield_conditional	refused	refused
+a1216	a1216	c13_function_typedef_list	refused	refused
+a1216	a1216	c16_c_headers	refused	refused
+a1216	a1216	c17_restrict	refused	refused
+a1216	a1216	c15a_define_no_space	refused	refused
+a1216	a1216	c21_lambda_not_captured	refused	refused
+a1216	a1216	c23_interrupt_called	accepted	accepted
