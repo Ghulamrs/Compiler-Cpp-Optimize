@@ -136,6 +136,8 @@ private:
     int inlineBase_ = 0;                      // the caller's own frame, where an inlined callee starts
     const Function *functionOf_ = nullptr;    // the function being emitted, for the declines
     const Function *inlineTarget(const Call &n) const;
+    // Whether a body lets no exception out: every call it makes is direct, to a noexcept function of this unit.
+    bool cannotThrow(const Function &fn) const;
     void walkInPlace(const Function &fn);
 
     // Locals in registers at -O1 and -O2: the body is walked twice, the first time to learn which

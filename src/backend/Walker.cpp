@@ -14,6 +14,7 @@ public:
     bool alloca = false;     // an `_alloca` (Call::isAlloca)
     bool asmText = false;    // an asm declaration (Call::isAsm, 1.96)
     bool catches = false;    // a `try` with a handler: Microsoft's catch, or an Itanium row with types
+    std::vector<const Call *> calls;   // every call the body makes, a throw's __cxa_throw included
     void note(const Expr &n) { if (n.type() != nullptr && n.type()->isVolatile()) seen = true; }
     void visit(const Num &) override {}
     void visit(const Var &n) override { note(n); }
@@ -25,6 +26,7 @@ public:
     void visit(const Call &n) override {
         if (n.isAlloca()) alloca = true;
         if (n.isAsm()) asmText = true;
+        calls.push_back(&n);
         if (n.callee() != nullptr) n.callee()->accept(*this);
         for (const ExprPtr &a : n.args()) a->accept(*this);
     }
@@ -91,6 +93,12 @@ bool catchesHere(const Node &n) {
     VolatileScan scan;
     n.accept(scan);
     return scan.catches;
+}
+
+std::vector<const Call *> callsMade(const Node &n) {
+    VolatileScan scan;
+    n.accept(scan);
+    return scan.calls;
 }
 
 void Walker::markLine(const Stmt &n) { markLine(n.pos()); }

@@ -19,6 +19,8 @@ bool catchesHere(const Node &n);
 // Whether a body holds an asm declaration (Call::isAsm, 1.96): a line of assembly no pass reads, so the function is
 // written as at -O0 and is never walked in place in a caller's.
 bool holdsAsm(const Node &n);
+// Every call a body makes, a throw's __cxa_throw among them: what can let an exception out of it.
+std::vector<const Call *> callsMade(const Node &n);
 
 class Walker : public CodeGen {
 public:

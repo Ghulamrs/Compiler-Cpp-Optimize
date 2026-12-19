@@ -1985,6 +1985,15 @@ static const int kInlineDepth = 3;
 // **A direct call to a small function of this unit, walked in its place**: every argument
 // in a register, no struct in or out, and not nested past kInlineDepth callees walked in place. A
 // noexcept callee keeps its call - its terminate is in its own exception-table entry.
+bool Tms6747::cannotThrow(const Function &fn) const {
+    for (const Call *c : callsMade(fn.body())) {
+        if (c->callee() != nullptr) return false;
+        const auto it = bodies_.find(c->symbol());
+        if (it == bodies_.end() || !it->second->isNoexcept()) return false;
+    }
+    return true;
+}
+
 const Function *Tms6747::inlineTarget(const Call &n) const {
     if (!inliner_ || inlineDepth_ >= kInlineDepth || n.callee() != nullptr || n.isVariadic()) return nullptr;
     const auto it = bodies_.find(n.symbol());
@@ -1992,7 +2001,10 @@ const Function *Tms6747::inlineTarget(const Call &n) const {
     const Function &fn = *it->second;
     const std::string site = n.symbol() + " in " + (functionOf_ ? functionOf_->symbol() : std::string());
     auto decline = [&](const char *why) { if (!planning_) opt::noteDecline(why, site); return static_cast<const Function *>(nullptr); };
-    if (fn.isNoexcept() || !fn.exceptionSpec().empty()) return decline("inline-callee-noexcept");
+    // A noexcept callee that cannot throw never reaches its terminate, and is walked in place like any other: every
+    // call it makes goes straight to a noexcept function of this unit - std::string's p(), empty0() and
+    // char_traits, called as functions since 1.83 at +93M cycles in Compiler++'s harness (2026-12-19).
+    if (!fn.exceptionSpec().empty() || (fn.isNoexcept() && !cannotThrow(fn))) return decline("inline-callee-noexcept");
     // A callee that touches a volatile lvalue is called: its body is never scheduled into the caller's.
     if (touchesVolatile(fn.body())) return decline("inline-callee-volatile");
     if (holdsAsm(fn.body())) return decline("inline-callee-asm");
