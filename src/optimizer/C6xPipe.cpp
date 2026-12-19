@@ -775,6 +775,10 @@ bool scheduleAt(Loop &L, int II, std::vector<int> &t, const std::set<std::string
     std::uint64_t renameMask = 0;
     for (std::set<std::string>::const_iterator it = renameable.begin(); it != renameable.end(); ++it) renameMask |= bitOf(*it);
     std::vector<Packet> mrt(static_cast<std::size_t>(II));
+    // A load goes off the slot after a store, and a store off the slot before a load, where another slot is free at the
+    // same II: back to back they wait on data memory - matmul's kernel at II 4 took 1,072,868 cycles, 963,482 apart.
+    const int gap = skipped("gap") ? 0 : 2;
+    std::vector<int> storeIn(static_cast<std::size_t>(II), 0), loadIn(static_cast<std::size_t>(II), 0);
     std::vector<Node> extra;
     extra.reserve(2 + n * 5);
     std::set<std::string> lab;
@@ -802,9 +806,14 @@ bool scheduleAt(Loop &L, int II, std::vector<int> &t, const std::set<std::string
         extra.push_back(x);
         Node &xv = extra.back();
         xv.writes &= ~renameMask;
+        for (int pass = gap > 1 && x.mem ? 0 : 1; pass < 2 && !placed; pass++)
         for (int c = lo; c <= hi && c < lo + II; c++) {
             const std::size_t s = static_cast<std::size_t>(c % II);
             if (!fits(mrt[s], xv)) continue;
+            bool near = false;
+            for (int k = 1; pass == 0 && k < gap && !near; k++)
+                near = x.store ? loadIn[static_cast<std::size_t>((c + k) % II)] > 0 : storeIn[static_cast<std::size_t>(((c - k) % II + II) % II)] > 0;
+            if (near) continue;
             bool held = true;
             for (int k = 1; k <= x.late && held; k++) {
                 Node ph; ph.units = x.units; ph.side = x.side; ph.cross = x.cross;
@@ -812,6 +821,7 @@ bool scheduleAt(Loop &L, int II, std::vector<int> &t, const std::set<std::string
             }
             if (!held) continue;
             t[o] = c;
+            if (x.mem) (x.store ? storeIn : loadIn)[s]++;
             add(mrt[s], xv);
             for (int k = 1; k <= x.late; k++) {
                 Node ph; ph.units = x.units; ph.side = x.side; ph.cross = x.cross;
