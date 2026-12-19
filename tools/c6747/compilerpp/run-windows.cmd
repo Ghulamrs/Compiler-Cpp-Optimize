@@ -11,8 +11,8 @@ set W=%W:~0,-1%
 set WF=%W:\=/%
 set CG55=C:\ti\ccsv5\tools\compiler\c6000_7.4.4
 set CG74=C:\ti\ccsv7\tools\compiler\ti-cgt-c6000_8.2.2
-if "%C6747_EHLIB%"=="" set C6747_EHLIB=C:\ti\c6747-lib
-if "%C6747_EHLIB74%"=="" set C6747_EHLIB74=C:\ti\c6747-lib-822
+if "%C6747_EHLIB%"=="" set C6747_EHLIB=C:\Users\buildingRide\work\c6747-lib
+if "%C6747_EHLIB74%"=="" set C6747_EHLIB74=C:\Users\buildingRide\work\c6747-lib-822
 cd /d "%W%"
 del /q *.result *.cio *.out ccs74.built 2>nul
 if not exist o55 mkdir o55
