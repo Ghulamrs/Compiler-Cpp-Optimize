@@ -1153,7 +1153,14 @@ private:
             if (classStack_[i]->findStaticMember(name) != nullptr || classStack_[i]->findMember(name) != nullptr) return false;
         if (currentClass_ != nullptr &&
             (currentClass_->findStaticMember(name) != nullptr || currentClass_->findMember(name) != nullptr)) return false;
-        return findLocal(name) == nullptr && findGlobal(name) == nullptr;
+        if (findLocal(name) != nullptr || findGlobal(name) != nullptr) return false;
+        // [basic.lookup.unqual]/1: an ordinary function the name finds hides a namespace's template that
+        // is not reachable here - `negate` in an unnamed namespace beside std::negate, which <functional> declares.
+        const std::map<std::string, TemplateDecl>::const_iterator t = findTemplate(name);
+        if (t != templates_.end() && !templateReachable(t->second, name))
+            for (const std::string &key : lookupKeys(name, nullptr, nullptr))
+                if (overloadsOf(key) != nullptr) return false;
+        return true;
     }
     bool templateDeclaration();
     // `allowUnnamed` for a template template parameter's own list, whose names nothing refers to.
