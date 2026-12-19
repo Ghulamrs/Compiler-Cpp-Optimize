@@ -229,6 +229,9 @@ void Driver::standardIncludeDirectories(const std::string &argv0) {
         searchPath_.push_back(cxxDir);
         if (!directoryHas(cxxDir, "stddef.h") && directoryHas(cDir, "stddef.h"))
             searchPath_.push_back(cDir);
+        // **And lib/win, as the release layout's include/win**: io.h, windows.h and the rest moved there (1.90), and a
+        // cpp11 run from its tree never found them - RTS6x's host files include <io.h>.
+        if (directoryHas(cDir + "/win", "io.h")) searchPath_.push_back(cDir + "/win");
         return;
     }
 
