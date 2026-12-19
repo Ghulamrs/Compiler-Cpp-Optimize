@@ -227,12 +227,18 @@ void Driver::standardIncludeDirectories(const std::string &argv0) {
         const std::string cDir = at + "/lib";
         if (!directoryHas(cxxDir, "cstddef")) continue;
         searchPath_.push_back(cxxDir);
-        if (!directoryHas(cxxDir, "stddef.h") && directoryHas(cDir, "stddef.h"))
+        bool haveC = directoryHas(cxxDir, "stddef.h");
+        if (!haveC && directoryHas(cDir, "stddef.h")) {
             searchPath_.push_back(cDir);
+            haveC = true;
+        }
         // **And lib/win, as the release layout's include/win**: io.h, windows.h and the rest moved there (1.90), and a
         // cpp11 run from its tree never found them - RTS6x's host files include <io.h>.
         if (directoryHas(cDir + "/win", "io.h")) searchPath_.push_back(cDir + "/win");
-        return;
+        if (haveC) return;
+        // **No C headers beside it, so the built-in directories still have their say** - GRIDE1's tree keeps them in
+        // toolchain/include/c and win, two up, which only CXX1_INCLUDE_DIR and CXX1_WIN_INCLUDE_DIR name.
+        break;
     }
 
     if (CXX1_CXX_INCLUDE_DIR[0] != '\0')
