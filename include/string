@@ -547,7 +547,7 @@ public:
         if (pos > len_ || pos2 > o.len_) std::__throw_out_of_range("basic_string::compare");
         return compareUnits(p() + pos, clamp(n1, len_ - pos), o.p() + pos2, clamp(n2, o.len_ - pos2));
     }
-    int compare(const C *s) const { return compareUnits(p(), len_, s, Tr::length(s)); }
+    int compare(const C *s) const { return compareTerminated(p(), len_, s); }
     int compare(size_type pos, size_type n1, const C *s) const { return compare(pos, n1, s, Tr::length(s)); }
     int compare(size_type pos, size_type n1, const C *s, size_type n2) const {
         if (pos > len_) std::__throw_out_of_range("basic_string::compare");
@@ -556,6 +556,16 @@ public:
 
 private:
     static size_type clamp(size_type n, size_type most) { return n < most ? n : most; }
+    // **Against a C string, in one pass**: what comparing with traits::length(s) units answers, without measuring s
+    // first - the walk stops at the first unit that differs or at s's end. Measuring, then comparing, was about half of
+    // the cycles 1.83 added to Compiler++'s harness on the C6747 (+47M, 2026-12-19).
+    static int compareTerminated(const C *a, size_type na, const C *s) {
+        for (size_type i = 0;; i++) {
+            if (Tr::eq(s[i], C())) return i < na ? 1 : 0;
+            if (i == na) return -1;
+            if (!Tr::eq(a[i], s[i])) return Tr::lt(a[i], s[i]) ? -1 : 1;
+        }
+    }
     static int compareUnits(const C *a, size_type na, const C *b, size_type nb) {
         const int r = Tr::compare(a, b, na < nb ? na : nb);
         return r != 0 ? (r < 0 ? -1 : 1) : na < nb ? -1 : na > nb ? 1 : 0;
