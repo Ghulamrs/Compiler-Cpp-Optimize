@@ -92,6 +92,7 @@ void Optimizer::functionBegin(const std::string &name, bool exported, bool merge
     fn_.tempBase = fn_.tempCount = 0;
     fn_.shared = opt::SharedSlots();
     inlining_ = false;
+    outerBases_.clear();
     opaque_.clear();
 }
 
@@ -131,6 +132,7 @@ void Optimizer::sharedSlot(long long disp, int size) { fn_.shared.add(disp, size
 // down by `base`, and its scalars are listed there once. The rest of a callee's
 // frame is copied a word at a time, as a scalar is read: no scalar goes over it.
 void Optimizer::inlineBegin(int base, int calleeFrame, const std::vector<opt::Local> &scalars) {
+    if (inlining_) outerBases_.push_back(inlineBase_);
     inlining_ = true;
     inlineBase_ = base;
     fn_.inlineTop = std::max(fn_.inlineTop, base + ((calleeFrame + 15) & ~15));
@@ -158,7 +160,11 @@ void Optimizer::inlineBegin(int base, int calleeFrame, const std::vector<opt::Lo
     }
 }
 
-void Optimizer::inlineEnd() { inlining_ = false; }
+void Optimizer::inlineEnd() {
+    if (outerBases_.empty()) { inlining_ = false; return; }
+    inlineBase_ = outerBases_.back();
+    outerBases_.pop_back();
+}
 
 void Optimizer::jumpOnly(const std::string &label) { fn_.jumpOnly.insert(label); }
 

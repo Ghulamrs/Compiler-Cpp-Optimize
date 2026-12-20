@@ -227,7 +227,9 @@ private:
     std::map<std::string, const Function *> bodies_;
     std::set<std::string> inlined_;      // the functions walked in place somewhere in the file, for -g (DwarfFunction::inlined)
     const Function *current_ = nullptr;
-    bool inPlace_ = false;
+    int inPlace_ = 0;                    // how many callees are being walked in place, one inside another
+    int inlineAt_ = 0, inlineFrame_ = 0; // the innermost one's frame: where it starts below rbp, and its size
+    std::vector<const Function *> inlineChain_;   // the callees being walked in place, outermost first
     bool inlining() const;
     int inlineReserve_ = 0;
     void finishChunk();

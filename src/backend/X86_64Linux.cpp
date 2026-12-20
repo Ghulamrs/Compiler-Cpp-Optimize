@@ -5,6 +5,7 @@
 #include "../Source.h"
 #include "../optimizer/OptDeclines.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2138,10 +2139,17 @@ const Function *X86_64Linux::inlineTarget(const Call &n, int stackSlots) const {
     if (known == volatileBodies_.end())
         known = volatileBodies_.insert(std::make_pair(&callee, touchesVolatile(callee.body()))).first;
     if (known->second) { opt::noteDecline("inline-callee-volatile", site); return nullptr; }
-    if (inPlace_) { opt::noteDecline("inline-site-inside-inlined-body", site); return nullptr; }
+    // A call inside a callee walked in place is walked in place too, six deep at most: the small members a
+    // library is made of call one another, and one level left most of them calls (Compiler++ 146 -> 132 ms).
+    if (inPlace_ >= 6) { opt::noteDecline("inline-site-inside-inlined-body", site); return nullptr; }
+    if (std::find(inlineChain_.begin(), inlineChain_.end(), &callee) != inlineChain_.end()) {   // a recursive call, once
+        opt::noteDecline("inline-site-recursive", site);
+        return nullptr;
+    }
     if (stackSlots != 0) { opt::noteDecline("inline-site-stack-arguments", site); return nullptr; }
     const bool reserved = current_->hasLandingPads() && usesFunclets();
-    if (reserved && ((callee.frameSize() + 15) & ~15) > inlineReserve_) {
+    const int below = inPlace_ ? inlineAt_ + ((inlineFrame_ + 15) & ~15) - current_->frameSize() : 0;
+    if (reserved && below + ((callee.frameSize() + 15) & ~15) > inlineReserve_) {
         opt::noteDecline("inline-site-frame-past-funclet-reserve", site);
         return nullptr;
     }
@@ -2162,19 +2170,27 @@ void X86_64Linux::walkInPlace(const Function &fn) {
     depth_ = 0;
     returnLabel_ = label("inline", nextLabel());
     optimizer_->jumpOnly(returnLabel_);
-    inPlace_ = true;
+    const int at = inPlace_ ? inlineAt_ + ((inlineFrame_ + 15) & ~15) : current_->frameSize();
+    const int outerAt = inlineAt_, outerFrame = inlineFrame_;
+    inlineAt_ = at;
+    inlineFrame_ = fn.frameSize();
+    inPlace_++;
+    inlineChain_.push_back(&fn);
     inlined_.insert(fn.symbol());
     // **The body walked in place is on the call's line**, under -g: no line of its own and none of its blocks,
     // whose numbers are the callee's scopes and not this function's - the walk -g leaves the code as it found it.
     const Source *lines = lineSource();
     const std::string dir = compDir();
     setLineSource(nullptr, dir);
-    optimizer_->inlineBegin(current_->frameSize(), fn.frameSize(), scalarsOf(fn));
+    optimizer_->inlineBegin(at, fn.frameSize(), scalarsOf(fn));
     receiveParameters(fn);
     walkBody(fn);
     optimizer_->inlineEnd();
     setLineSource(lines, dir);
-    inPlace_ = false;
+    inPlace_--;
+    inlineChain_.pop_back();
+    inlineAt_ = outerAt;
+    inlineFrame_ = outerFrame;
     floorDepth_ -= depth;
     depth_ = depth;
     sretSlot_ = sret;

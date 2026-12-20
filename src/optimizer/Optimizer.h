@@ -141,6 +141,7 @@ private:
     std::size_t held_ = 0;
     bool inlining_ = false;
     int inlineBase_ = 0;
+    std::vector<int> outerBases_;       // the bases of the callees this one is walked inside
     // The bytes of inlined callees' frames that are not their scalars.
     std::vector<opt::Local> opaque_;
     bool argsPending_ = false;
