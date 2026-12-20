@@ -116,6 +116,8 @@ protected:
     const char *funcletKind_ = "$catch$";
     // What this file defines; any other symbol's address comes from the GOT on ELF, as PIE requires.
     std::set<std::string> definedHere_;
+    // The functions some global's data names - vtable slots and pointer tables: called indirectly.
+    std::set<std::string> fromData_;
     // The function being emitted, which the tables and funclets name.
     std::string fnSymbol_;
     // Whether the function being emitted went into a COMDAT, which its funclets and their unwind data have to join - see closeFunclet.

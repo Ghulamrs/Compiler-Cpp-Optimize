@@ -1757,6 +1757,7 @@ void X86_64Linux::emit(const Function &fn) {
     a_->functionBegin(fn.symbol(), !fn.isStatic(), fn.isInline());
     // -g on Windows: where the passes keep each local in a register, for CodeView (2.7, D7)
     if (optimizing()) optimizer_->describeRegisters(lineSource() != nullptr && target_.microsoftNames());
+    if (optimizing()) optimizer_->calledIndirectly(fromData_.count(fn.symbol()) != 0);
     if (optimizing())
         optimizer_->returnsPair(!abi_.aggregatesByReference && fn.returns()->isStructOrUnion() &&
                                 fn.returns()->size(target_) > 8);
@@ -2740,6 +2741,10 @@ void X86_64Linux::run(const Program &program) {
     a_->predefine(defined);
     definedHere_.clear();
     definedHere_.insert(defined.begin(), defined.end());
+    fromData_.clear();
+    for (const Global &g : program.globals)
+        for (const GlobalPiece &p : g.init)
+            if (!p.symbol.empty()) fromData_.insert(p.symbol);
 
     if (const Source *src = lineSource()) {
         const std::vector<std::string> &names = src->files();

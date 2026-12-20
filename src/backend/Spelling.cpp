@@ -67,7 +67,9 @@ void GnuSpelling::functionBegin(const std::string &name, bool exported,
     // "virtual" in a code word's low bit, and a function at an odd address read
     // as a vtable offset. Two bytes is the ABI's need; 16 is a speed choice (S10).
     o_ += "  .p2align 1\n";
+    functionAt_ = o_.size();
     defLabel(name);
+    functionLabel_ = o_.substr(functionAt_);
 }
 
 // **Unwind data, and it is the same three directives in every function.** A
@@ -212,6 +214,19 @@ void GnuSpelling::stateLabel(const std::string &l) {
 void GnuSpelling::align(int n) { o_ += "  .align "; appendNum(o_, n); o_ += '\n'; }
 // `.p2align 6,,L-1` pads to the next 64-byte line exactly when the L bytes from here would cross one.
 void GnuSpelling::loopAlign(int bytes) { o_ += "  .p2align 6,,"; appendNum(o_, bytes - 1); o_ += '\n'; }
+
+// **A small leaf called indirectly is given a line of its own to start in**: where unrelated code moved the shapes'
+// two area() bodies, the virtual kernel ran 30% slower - not a line crossed, but where the pair fell against each
+// other (2026-12-20). In a COMDAT section the pad also sets the section's alignment to 64.
+void GnuSpelling::functionAlign(int bytes) {
+    if (functionAt_ == std::string::npos || functionLabel_.empty() ||
+        o_.compare(functionAt_, functionLabel_.size(), functionLabel_) != 0) return;
+    std::string pad = "  .p2align 6,,";
+    appendNum(pad, bytes - 1);
+    pad += '\n';
+    o_.insert(functionAt_, pad);
+    functionAt_ = std::string::npos;
+}
 void GnuSpelling::zero(int n)  { o_ += "  .zero ";  appendNum(o_, n); o_ += '\n'; }
 
 void GnuSpelling::dataInt(int size, long long v) {
@@ -277,7 +292,9 @@ void CoffSpelling::functionBegin(const std::string &name, bool exported,
         textSection();
     }
     if (exported) globl(name);
+    functionAt_ = o_.size();
     defLabel(name);
+    functionLabel_ = o_.substr(functionAt_);
     if (codeView_) { cvCurrent_ = cvFunctions_++; o_ += "  .cv_func_id "; appendNum(o_, cvCurrent_); o_ += '\n'; }
 }
 

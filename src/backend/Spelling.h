@@ -214,6 +214,8 @@ public:
     virtual void align(int n) = 0;
     // A loop head, with the loop's estimated bytes: the pad that keeps it inside one line (OptAlign.cpp).
     virtual void loopAlign(int bytes) { (void)bytes; }
+    // A small leaf, with its estimated bytes: the same pad, put in front of the label functionBegin wrote.
+    virtual void functionAlign(int bytes) { (void)bytes; }
     virtual void zero(int n) = 0;
     virtual void dataInt(int size, long long v) = 0;
 
@@ -275,6 +277,7 @@ public:
     void objectSize(const std::string &name, int size) override;
     void align(int n) override;
     void loopAlign(int bytes) override;
+    void functionAlign(int bytes) override;
     void zero(int n) override;
     void dataInt(int size, long long v) override;
     void dataSym(const std::string &s, long long off) override;
@@ -295,6 +298,9 @@ protected:
     std::string textSection_ = "  .text\n";
     // Whether the last instruction spelled was a call - see stateLabel.
     bool afterCall_ = false;
+    // Where functionBegin is about to write the function's label, so functionAlign can pad in front of it.
+    std::size_t functionAt_ = std::string::npos;
+    std::string functionLabel_;     // what defLabel wrote there: the pad goes in only where it is still found
 };
 
 // **The same GNU syntax, assembled into a COFF object.**

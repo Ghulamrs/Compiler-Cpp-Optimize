@@ -100,6 +100,20 @@ for src in tests/cases/*.cpp; do
     esac
 done
 
+# At -O2 a small leaf named in a vtable or a pointer table gets `.p2align 6,,L-1` in front of its label, and one
+# called directly or one that calls gets none (2026-12-20) - asked of the .s on both x86 targets.
+fa=tests/cases/function-align-indirect.cpp; faok=1
+for arch in x86_64-linux x86_64-windows; do
+    if cxx1 -nologo -S -O2 -arch $arch "$fa" -o "$OUT/fa-$arch.s" 2>/dev/null; then
+        awk 'function check(want) { if (want != (prev ~ /^  \.p2align 6,,/)) bad = 1; seen++ }
+             /^(_ZNK2(Sq|Rc)4areaEv|_Z5twicei|_Z6thricei|"\?(area@(Sq|Rc)|twice|thrice)@[^"]*"):$/ { check(1) }
+             /^(_Z6directi|_Z6calleri|"\?(direct|caller)@[^"]*"):$/ { check(0) }
+             { prev = $0 } END { exit bad || seen != 6 }' "$OUT/fa-$arch.s" || faok=0
+    else faok=0; fi
+done
+if [ $faok = 1 ]; then pass=$((pass + 1)); else
+    echo "FAIL $fa: wanted .p2align 6,, before the indirect leaves and none before the direct ones"; fail=$((fail + 1)); fi
+
 # A quoted pattern is several inputs: -S writes a .s beside each, never all of them to stdout.
 mkdir -p "$OUT/pattern"
 printf 'int f() { return 1; }\n' > "$OUT/pattern/a.cpp"; printf 'int g() { return 2; }\n' > "$OUT/pattern/b.cpp"

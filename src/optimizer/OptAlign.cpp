@@ -105,6 +105,18 @@ int headLabel(const Stream &s, const Block &b) {
 
 }
 
+// The prologue is an event, not instructions: push rbp, mov rsp/rbp, the sub and a mov per save, as written.
+int leafBytes(const Function &fn) {
+    int n = 4 + (fn.size + fn.outgoing > 0 ? (fn.size + fn.outgoing <= 127 ? 4 : 7) : 0) +
+            8 * static_cast<int>(fn.saves.size());
+    for (const Entry &e : fn.stream) {
+        if (e.dead || e.kind != Entry::Ins) continue;
+        if (e.ins.m == "call") return 0;
+        n += bytesOf(e.ins);
+    }
+    return n;
+}
+
 bool alignLoops(Function &fn) {
     const int line = fn.costs().loopLine();
     const Loops &loops = fn.loops();

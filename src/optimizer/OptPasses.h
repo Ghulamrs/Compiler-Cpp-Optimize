@@ -39,6 +39,8 @@ bool widenCounters(Function &fn);
 
 // **A loop that fits one line is padded in front so that it does not cross one** - see OptAlign.cpp.
 bool alignLoops(Function &fn);
+// The estimated bytes of a whole function that calls nothing, its prologue included; 0 for one that calls.
+int leafBytes(const Function &fn);
 
 // **A jump that only jumps on, and a constant that decides the compare-and-branch it reaches** - see OptJumps.cpp.
 bool threadJumps(Function &fn);

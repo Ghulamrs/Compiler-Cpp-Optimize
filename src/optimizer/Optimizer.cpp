@@ -92,6 +92,7 @@ void Optimizer::functionBegin(const std::string &name, bool exported, bool merge
     fn_.tempBase = fn_.tempCount = 0;
     fn_.shared = opt::SharedSlots();
     inlining_ = false;
+    indirect_ = false;
     outerBases_.clear();
     opaque_.clear();
 }
@@ -215,6 +216,11 @@ void Optimizer::flush() {
     if (fn_.stream.empty()) return;
     if (fn_.prologueAt < 0) opt::noteDecline("no-prologue-no-frame-passes", fn_.name);
     improve(fn_);
+    // A small leaf kept inside one 64-byte line, as a loop is (OptAlign.cpp); a funclet's code is elsewhere.
+    if (indirect_ && fn_.whole && funclets_.empty() && costs().loopLine() > 0) {
+        const int bytes = opt::leafBytes(fn_);
+        if (bytes > 0 && bytes <= costs().loopLine()) under_.functionAlign(bytes);
+    }
     places_.clear();
     lostStores_.clear();
     if (describe_) placeRegisters(fn_);
