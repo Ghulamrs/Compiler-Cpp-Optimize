@@ -14,6 +14,8 @@
 #define _CXX1___TREE
 
 #include <cstddef>
+#include <new>
+#include <type_traits>
 #include <utility>
 #include <__allocator>
 #include <__iterator_base>
@@ -33,6 +35,46 @@ struct __tree_node : __tree_link {
     V value;
     explicit __tree_node(const V &v) : value(v) { height = 1; }
 };
+
+// **Under std::allocator a tree takes its nodes in blocks** - as many as it already holds, 4 to 64 - and
+// keeps an erased node for the next insertion; the blocks go back when the tree is cleared. A node
+// apiece left one small live block between every pair of freed strings, and an allocator that walks its
+// free list (TI's rts6740) then paid for the walk on every call: 6% of Compiler++'s cycles on the C6747.
+struct __tree_block { __tree_block *next; };
+enum { __tree_block_head = 16 };
+
+// The blocks and the nodes of them not in the tree, linked through `left`. Not a template: one copy serves every tree.
+struct __tree_pool {
+    __tree_block *blocks;
+    __tree_link *spare;
+    __tree_pool() : blocks(0), spare(0) {}
+    // A node of `size` bytes for a tree that holds `held` elements.
+    void *get(std::size_t size, std::size_t held) {
+        if (spare == 0) more(size, held);
+        __tree_link *n = spare;
+        spare = n->left;
+        return n;
+    }
+    void put(__tree_link *n) noexcept { n->left = spare; spare = n; }
+    void more(std::size_t size, std::size_t held);
+    void release() noexcept;
+};
+inline void __tree_pool::more(std::size_t size, std::size_t held) {
+    const std::size_t count = held < 4 ? 4 : held < 64 ? held : 64;
+    char *raw = static_cast<char *>(::operator new(__tree_block_head + count * size));
+    __tree_block *b = static_cast<__tree_block *>(static_cast<void *>(raw));
+    b->next = blocks;
+    blocks = b;
+    for (std::size_t i = count; i != 0; i--) put(static_cast<__tree_link *>(static_cast<void *>(raw + __tree_block_head + (i - 1) * size)));
+}
+inline void __tree_pool::release() noexcept {
+    while (blocks != 0) {
+        __tree_block *b = blocks;
+        blocks = b->next;
+        ::operator delete(static_cast<void *>(b));
+    }
+    spare = 0;
+}
 
 inline __tree_link *__tree_leftmost(__tree_link *n) noexcept { while (n->left != 0) n = n->left; return n; }
 inline __tree_link *__tree_rightmost(__tree_link *n) noexcept { while (n->right != 0) n = n->right; return n; }
@@ -164,7 +206,7 @@ public:
         return allocator_traits<node_alloc>::max_size(na);
     }
     bool empty() const noexcept { return size_ == 0; }
-    void clear() noexcept { destroy(head_.left); head_.left = 0; size_ = 0; }
+    void clear() noexcept { destroy(head_.left); head_.left = 0; size_ = 0; pool_.release(); }
     Alloc allocator() const { return alloc_; }
     // The two exchange their nodes; the roots are re-hung from the sentinel each belongs to.
     void swap(__tree &o) {
@@ -173,6 +215,7 @@ public:
         if (o.head_.left != 0) o.head_.left->parent = &o.head_;
         size_type s = size_; size_ = o.size_; o.size_ = s;
         Compare c = comp_; comp_ = o.comp_; o.comp_ = c;
+        __tree_pool p = pool_; pool_ = o.pool_; o.pool_ = p;
         if (traits_::propagate_on_container_swap::value) std::__cxx1_swap_adl(alloc_, o.alloc_);
     }
     const Compare &compare() const { return comp_; }
@@ -234,7 +277,7 @@ public:
         __tree_link *parent;
         bool goLeft;
         if (__tree_link *had = place(KeyOf::get(nodeValue(made)), true, &parent, &goLeft)) {
-            nodes_::destroy(alloc_, static_cast<__tree_node<V> *>(made));
+            dropNode(made);
             *inserted = false;
             return had;
         }
@@ -274,7 +317,7 @@ public:
             from = node->parent;
             replace(node, child);
         }
-        nodes_::destroy(alloc_, static_cast<__tree_node<V> *>(node));
+        dropNode(node);
         size_--;
         rebalance(from);
     }
@@ -282,12 +325,28 @@ public:
     static V &nodeValue(__tree_link *n) { return static_cast<__tree_node<V> *>(n)->value; }
 
 private:
+    typedef typename is_same<Alloc, allocator<V> >::type pooled_;
     template <class... A> __tree_link *makeNode(A &&... a) {
-        __tree_node<V> *n = nodes_::make(alloc_, std::forward<A>(a)...);
+        __tree_node<V> *n = getNode(pooled_());
+        try {
+            traits_::construct(alloc_, &n->value, std::forward<A>(a)...);
+        } catch (...) {
+            putNode(n, pooled_());
+            throw;
+        }
         n->left = n->right = n->parent = 0;
         n->height = 1;
         return n;
     }
+    void dropNode(__tree_link *link) {
+        __tree_node<V> *n = static_cast<__tree_node<V> *>(link);
+        traits_::destroy(alloc_, &n->value);
+        putNode(n, pooled_());
+    }
+    __tree_node<V> *getNode(false_type) { return nodes_::get(alloc_); }
+    void putNode(__tree_node<V> *n, false_type) { nodes_::put(alloc_, n); }
+    __tree_node<V> *getNode(true_type) { return static_cast<__tree_node<V> *>(pool_.get(sizeof(__tree_node<V>), size_)); }
+    void putNode(__tree_node<V> *n, true_type) { pool_.put(n); }
     // Where a key goes - under `parent`, on the side `goLeft` says - or, for a unique tree, the node that has it.
     __tree_link *place(const key_type &k, bool unique, __tree_link **parent, bool *goLeft) {
         __tree_link *p = &head_;
@@ -363,7 +422,7 @@ private:
         if (n == 0) return;
         destroy(n->left);
         destroy(n->right);
-        nodes_::destroy(alloc_, static_cast<__tree_node<V> *>(n));
+        dropNode(n);
     }
     // In order, each after its equals, so a multi container's copy keeps their order.
     void insertAll(const __tree &o) {
@@ -380,12 +439,15 @@ private:
         size_ = o.size_;
         o.head_.left = 0;
         o.size_ = 0;
+        pool_ = o.pool_;
+        o.pool_ = __tree_pool();
     }
 
     Compare comp_;
     __tree_link head_;
     size_type size_;
     Alloc alloc_;
+    __tree_pool pool_;              // the node blocks this tree owns, std::allocator's alone
 };
 
 // [container.requirements.general] for a map or a set: equal sizes and equal elements in order,

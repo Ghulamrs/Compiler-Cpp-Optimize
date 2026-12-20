@@ -252,9 +252,9 @@ private:
     void pop(const char *into);
     // A stack argument, on the real stack whatever the level: the call unwinds it.
     void pushArg();
-    // **A temporary goes to a frame slot rather than the stack** where the
-    // optimizer holds the function and no funclet reads the frame, so depth_
-    // counts the real stack alone and the pads and unwind data stay the walker's.
+    // **A temporary goes to a frame slot rather than the stack** where the optimizer holds the function, so
+    // depth_ counts the real stack alone and the pads and unwind data stay the walker's. A function with funclets
+    // too: no funclet names a temporary, and its own code, on its own stack, still pushes (tempsInSlots).
     bool tempsAllowed_ = false;
     int tempDepth_ = 0;
     int tempHigh_ = 0;

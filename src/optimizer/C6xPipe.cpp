@@ -1922,6 +1922,7 @@ struct Window {
     std::vector<Ptr> ptrs;
 };
 const int kPlain = -1, kCont = -2;
+const int kPeeledTurns = 2;          // the turns run as written before the first window
 
 // A byte load's address as base and constant: `*R`, `*+R(c)`, `*-R(c)`, `*+R[c]`, `*R++`, `*R++(1)`; post for the two last.
 bool byteAddress(const std::string &op, std::string &base, long &off, bool &post) {
@@ -2763,8 +2764,20 @@ void pipelineLoops(std::vector<Line> &v) {
             std::string wwhy;
             std::vector<Line> code;
             if (recogniseWindow(v, i, labels, named, W, wwhy) && W.head >= copied && emitWindow(v, W, code, wwhy)) {
-                for (std::size_t k = copied; k <= W.head; k++) out.push_back(v[k]);
+                for (std::size_t k = copied; k < W.head; k++) out.push_back(v[k]);
+                // **The first turns run as written, in front of the window**: a round of the window costs what four or
+                // five turns do, and a compare that leaves on its first bytes - most of a compiler's - paid it for one.
+                const int peel = skipped("peel") ? 0 : kPeeledTurns;
+                const bool after = W.back + 1 < v.size() && isLabel(v[W.back + 1]);
+                const std::string out1 = W.backPred.empty() ? "" : after ? labelName(v[W.back + 1]) : W.label + "$peel";
+                for (int t = 0; t < peel; t++) {
+                    for (std::size_t k = W.head + 1; k < W.back; k++) if (!isLabel(v[k])) out.push_back(v[k]);
+                    if (!W.backPred.empty())
+                        out.push_back(rebuilt("B", std::vector<std::string>(1, out1), W.backPred[0] == '!' ? W.P : "!" + W.P));
+                }
+                out.push_back(v[W.head]);
                 for (std::size_t k = 0; k < code.size(); k++) out.push_back(code[k]);
+                if (peel > 0 && !W.backPred.empty() && !after) out.push_back(parse(out1 + ":"));
                 copied = W.back + 1;
                 continue;
             }

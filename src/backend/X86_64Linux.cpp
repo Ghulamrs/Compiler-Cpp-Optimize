@@ -1882,7 +1882,7 @@ void X86_64Linux::emit(const Function &fn) {
         if (!calls.empty() || tlsGuarded) outgoing_ = (abi_.shadowBytes + 8 * words + 15) & ~15;
     }
     floorDepth_ = 0;
-    tempsAllowed_ = optimizing() && !(fn.hasLandingPads() && usesFunclets());
+    tempsAllowed_ = optimizing();
     tempDepth_ = tempHigh_ = 0;
     // The frame's top, rounded to the alignment, is what a realigned prologue allocates.
     top_ = frameSize_ + outgoing_;

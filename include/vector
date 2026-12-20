@@ -34,6 +34,7 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <new>
 #include <utility>
@@ -48,6 +49,13 @@ inline void __vector_range_fail(std::size_t i, std::size_t n) {
     (void)i; (void)n;
     throw out_of_range("vector::at");
 }
+
+// **Elements that are only their bytes, under std::allocator, are moved and dropped as bytes**: no
+// constructor or destructor of such a T can be observed, so a regrowth or a copy is one memcpy and
+// clear() forgets the count - where building and destroying each one cost a loop and its cleanup.
+template <class T, class A> struct __vector_bytes : false_type {};
+template <class T> struct __vector_bytes<T, allocator<T> >
+    : integral_constant<bool, is_trivially_copyable<T>::value && is_trivially_destructible<T>::value> {};
 
 template <class T, class Alloc = allocator<T> >
 class vector {
@@ -190,7 +198,7 @@ public:
     size_type max_size() const noexcept { return traits_::max_size(alloc_); }
     size_type capacity() const noexcept { return cap_; }
     bool empty() const noexcept { return size_ == 0; }
-    void clear() noexcept { while (size_ != 0) { size_--; traits_::destroy(alloc_, items_ + size_); } }
+    void clear() noexcept { clearAll(typename __vector_bytes<T, Alloc>::type()); }
 
     // **`assign(n, v)` is clear-then-fill**, which is what the standard says it
     // is for the count-and-value form, and `swap` exchanges the two vectors'
@@ -345,7 +353,18 @@ public:
     }
 
 private:
-    void copyFrom(const vector &o) {
+    void clearAll(true_type) noexcept { size_ = 0; }
+    void clearAll(false_type) noexcept { while (size_ != 0) { size_--; traits_::destroy(alloc_, items_ + size_); } }
+    // Called on an empty vector: the elements of `o`, copied in order.
+    void copyFrom(const vector &o) { copyAll(o, typename __vector_bytes<T, Alloc>::type()); }
+    void copyAll(const vector &o, true_type) {
+        // Never run: it asks for T's copy constructor, so a T whose copy is deleted is refused as the loop refused it.
+        if (false) traits_::construct(alloc_, items_, o.items_[0]);
+        reserve(o.size_);
+        if (o.size_ != 0) std::memcpy(items_, o.items_, o.size_ * sizeof(T));
+        size_ = o.size_;
+    }
+    void copyAll(const vector &o, false_type) {
         reserve(o.size_);
         while (size_ < o.size_) { traits_::construct(alloc_, items_ + size_, o.items_[size_]); size_++; }
     }
@@ -370,7 +389,15 @@ private:
     }
     // A regrowth builds every element in the new storage and only then destroys the old ones, so a
     // copy that throws leaves the vector as it was.
-    void grow(size_type want) {
+    void grow(size_type want) { growTo(want, typename __vector_bytes<T, Alloc>::type()); }
+    void growTo(size_type want, true_type) {
+        T *fresh = traits_::allocate(alloc_, want);
+        if (size_ != 0) std::memcpy(fresh, items_, size_ * sizeof(T));
+        release();
+        items_ = fresh;
+        cap_ = want;
+    }
+    void growTo(size_type want, false_type) {
         T *fresh = traits_::allocate(alloc_, want);
         size_type built = 0;
         try {

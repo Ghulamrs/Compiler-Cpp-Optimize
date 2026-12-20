@@ -1,0 +1,12 @@
+pod 5294000 5294000 0 1000
+pod again 5294000 1
+int 5776 5 77 1
+empty 0
+counted 40 39
+counted after 0
+map 350 1132123
+swapped 1 350 1132123
+copied 349 1132114 1132114
+cleared 1 1 35
+set 150 151 301 53
+set after 0
