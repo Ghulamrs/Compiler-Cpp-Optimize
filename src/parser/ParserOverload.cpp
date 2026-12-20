@@ -1922,7 +1922,7 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
     if (viable.size() == 1) {
         refuseDeleted(functions_[viable[0]], pos);
         functions_[viable[0]].used = true;
-        if (!functions_[viable[0]].isNoexcept) mayThrow_++;
+        if (callMayThrow(functions_[viable[0]])) mayThrow_++;
         refuseFailedBody(functions_[viable[0]]);
         return functions_[viable[0]];
     }
@@ -1953,9 +1953,22 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
     // **Every call is potentially-throwing unless the function promised
     // otherwise**, and this is the one place a call finds out which function it
     // reached. `noexcept(e)` reads the count this leaves behind.
-    if (!functions_[viable[best]].isNoexcept) mayThrow_++;
+    if (callMayThrow(functions_[viable[best]])) mayThrow_++;
     refuseFailedBody(functions_[viable[best]]);
     return functions_[viable[best]];
+}
+
+// A noexcept string helper that calls memcpy then gets no terminate pad, and the x86 inliner, which walks no landing
+// pad in place, takes it: char_traits' copy and compare were calls in every std::string (2026-12-20).
+bool Parser::callMayThrow(const Signature &s) const {
+    if (s.isNoexcept) return false;
+    if (!s.cLinkage || !s.owner.empty()) return true;
+    static const char *const pure[] = { "memcpy", "memmove", "memset", "memcmp", "memchr", "strlen", "strcmp",
+        "strncmp", "strcpy", "strncpy", "strcat", "strncat", "strchr", "strrchr", "strstr", "strspn", "strcspn",
+        "strpbrk", "wcslen", "wcscmp", "wcsncmp", "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr" };
+    for (const char *p : pure)
+        if (s.name == p) return false;
+    return true;
 }
 
 void Parser::checkAssignable(const Expr &from, const Type *to, std::size_t pos,

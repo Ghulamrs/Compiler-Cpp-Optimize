@@ -675,8 +675,19 @@ template <class C, class Tr, class A>
 inline bool operator==(const basic_string<C, Tr, A> &a, const basic_string<C, Tr, A> &b) noexcept {
     return a.size() == b.size() && Tr::compare(a.data(), b.data(), a.size()) == 0;
 }
-template <class C, class Tr, class A> inline bool operator==(const basic_string<C, Tr, A> &a, const C *b) { return a.compare(b) == 0; }
-template <class C, class Tr, class A> inline bool operator==(const C *a, const basic_string<C, Tr, A> &b) { return b.compare(a) == 0; }
+// **Against a C string, equality is one walk with one test a unit**, which is all it needs: compare(b) == 0 asks
+// lt as well, and was 8% of Compiler++'s run (2026-12-20).
+template <class C, class Tr> inline bool __cxx1_equal_terminated(const C *a, std::size_t na, const C *s) {
+    for (std::size_t i = 0; i < na; i++)
+        if (!Tr::eq(a[i], s[i]) || Tr::eq(s[i], C())) return false;
+    return Tr::eq(s[na], C());
+}
+template <class C, class Tr, class A> inline bool operator==(const basic_string<C, Tr, A> &a, const C *b) {
+    return std::__cxx1_equal_terminated<C, Tr>(a.data(), a.size(), b);
+}
+template <class C, class Tr, class A> inline bool operator==(const C *a, const basic_string<C, Tr, A> &b) {
+    return std::__cxx1_equal_terminated<C, Tr>(b.data(), b.size(), a);
+}
 template <class C, class Tr, class A>
 inline bool operator!=(const basic_string<C, Tr, A> &a, const basic_string<C, Tr, A> &b) noexcept { return !(a == b); }
 template <class C, class Tr, class A> inline bool operator!=(const basic_string<C, Tr, A> &a, const C *b) { return !(a == b); }

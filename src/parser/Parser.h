@@ -3509,6 +3509,9 @@ private:
     // How many potentially-throwing things the expression being parsed has
     // reached. `noexcept(e)` reads it; nothing else does.
     int mayThrow_ = 0;
+    // Whether a call of this function counts in mayThrow_: not where it promised noexcept, nor for C's byte and string
+    // functions, which call nothing of the program's and so cannot throw - glibc marks them so, and clang knows them.
+    bool callMayThrow(const Signature &s) const;
     // Set for the one completeCall that follows: its callee expression is a virtual function's slot, and
     // the function is noexcept.
     bool calleeNoexcept_ = false;

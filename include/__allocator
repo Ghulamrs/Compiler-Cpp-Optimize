@@ -34,10 +34,11 @@ public:
     typedef T value_type;
     template <class U> struct rebind { typedef allocator<U> other; };
 
-    allocator() throw() {}
-    allocator(const allocator &) throw() {}
+    // The implicit, trivial specials: written out, each std::string(...) built and destroyed a temporary allocator
+    // and gave it a cleanup pad (2026-12-20).
+    allocator() = default;
+    allocator(const allocator &) = default;
     template <class U> allocator(const allocator<U> &) throw() {}
-    ~allocator() noexcept {}
 
     pointer address(reference x) const { return &x; }
     const_pointer address(const_reference x) const { return &x; }
@@ -125,8 +126,10 @@ template <class A, class T> auto __cxx1_alloc_destroy(int, A &a, T *p) -> declty
     a.destroy(p);
 }
 template <class A, class T> void __cxx1_alloc_destroy(long, A &, T *p) { p->~T(); }
-template <class A> auto __cxx1_alloc_max_size(int, const A &a) -> decltype(a.max_size()) { return a.max_size(); }
-template <class A> std::size_t __cxx1_alloc_max_size(long, const A &) {
+// noexcept, as C++17's allocator_traits::max_size is: without it every container's noexcept max_size had a terminate
+// pad, and the x86 inliner, which walks no pad in place, left it a call (2026-12-20).
+template <class A> auto __cxx1_alloc_max_size(int, const A &a) noexcept -> decltype(a.max_size()) { return a.max_size(); }
+template <class A> std::size_t __cxx1_alloc_max_size(long, const A &) noexcept {
     return (std::size_t)-1 / sizeof(typename A::value_type);
 }
 template <class A>
@@ -159,7 +162,7 @@ template <class Alloc> struct allocator_traits {
         std::__cxx1_alloc_construct(0, a, p, std::forward<Args>(args)...);
     }
     template <class T> static void destroy(Alloc &a, T *p) { std::__cxx1_alloc_destroy(0, a, p); }
-    static size_type max_size(const Alloc &a) { return std::__cxx1_alloc_max_size(0, a); }
+    static size_type max_size(const Alloc &a) noexcept { return std::__cxx1_alloc_max_size(0, a); }
     static Alloc select_on_container_copy_construction(const Alloc &a) { return std::__cxx1_alloc_select(0, a); }
 };
 

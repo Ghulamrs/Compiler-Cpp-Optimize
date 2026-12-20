@@ -63,14 +63,14 @@ public:
     long minWeight() const override { return 6; }
     bool stringCopies() const override { return true; }
     int loopLine() const override { return 0; }
-    // **Not until a cost in bytes can tell a body smaller than its call**: in nodes, "no larger
-    // than the call" admitted bodies that grew Compiler++'s .text by 783 bytes, measured. The
-    // budgets below are what GCC's max-inline-insns-size and cl's /O1 would then ask.
-    bool inlines() const override { return false; }
-    int inlineGrowth(int) const override { return 0; }
-    int callerGrowthPercent() const override { return 0; }
-    int unitGrowthPercent() const override { return 0; }
-    int largeFunction() const override { return 0; }
+    // **A callee at most six nodes larger than its call**: with today's layered library every std::string layer is a
+    // call otherwise, and this took Compiler++'s -O1 harness from 202 to 162 ms and 485 to 454 KB (2026-12-20); with
+    // 1.28's headers the same rule grew it by 734 bytes, which is why it was off.
+    bool inlines() const override { return true; }
+    int inlineGrowth(int) const override { return 6; }
+    int callerGrowthPercent() const override { return 100; }
+    int unitGrowthPercent() const override { return 40; }
+    int largeFunction() const override { return 2700; }
     long referenceWeight(int) const override { return 1; }
 };
 
