@@ -225,6 +225,8 @@ private:
     // level's costs, which sites are worth it.
     const Function *inlineTarget(const Call &n, int stackSlots) const;
     void walkInPlace(const Function &fn);
+    // fabs and sqrt of a double as instructions when optimizing (C's, not one the unit defines).
+    bool mathInPlace(const Call &n);
     std::unique_ptr<Inliner> inliner_;
     std::map<std::string, const Function *> bodies_;
     std::set<std::string> inlined_;      // the functions walked in place somewhere in the file, for -g (DwarfFunction::inlined)

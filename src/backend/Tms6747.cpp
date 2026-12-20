@@ -1855,9 +1855,22 @@ void Tms6747::genAlloca(const Call &n) {
 // A call under the C6000 EABI: ten word arguments in registers, the rest
 // above the reserved word at *B15, B3 built by hand, B + NOP 5, result in A4.
 // A variadic callee takes its last named argument onward on the stack.
+// **abs and labs as one ABS**, as cl6x writes them, when optimizing and the unit defines neither: int and long are
+// 32 bits here, and ABS of INT_MIN saturates where C leaves it undefined.
+bool Tms6747::absInPlace(const Call &n) {
+    if (optimize_ <= 0 || n.callee() != nullptr || n.args().size() != 1) return false;
+    if ((n.symbol() != "abs" && n.symbol() != "labs") || bodies_.count(n.symbol()) != 0) return false;
+    const Type *a = n.args()[0]->type();
+    if (!a->isInteger() || !a->isSigned(target_) || a->size(target_) != 4 || n.type()->size(target_) != 4) return false;
+    n.args()[0]->accept(*this);
+    out_ << "\tABS\tA4, A4\n";
+    return true;
+}
+
 void Tms6747::visit(const Call &n) {
     // [dcl.asm] (1.96): the text, a line of the assembly where the declaration stands, as cl6x writes it
     if (n.isAsm()) { out_ << n.asmText() << "\n"; return; }
+    if (absInPlace(n)) return;
     VolatileScope volatileScope(*this, n);
     if (n.isAlloca()) { genAlloca(n); return; }
     const std::vector<ExprPtr> &args = n.args();

@@ -537,7 +537,7 @@ std::string renamed(const std::string &op, const std::string &from, const std::s
 // (written first) - and never a count, a field instruction's source (EXTU, CLR), or a conversion's.
 bool mayCross(const std::string &m, std::size_t o) {
     if (m == "ADD" || m == "AND" || m == "OR" || m == "XOR" || m == "SUB" || startsWith(m, "CMP")) return true;
-    if (m == "MV" || m == "NEG" || m == "NOT" || m == "SPDP" || m == "INTSP" || m == "INTDP" || m == "SPTRUNC") return true;
+    if (m == "MV" || m == "NEG" || m == "ABS" || m == "NOT" || m == "SPDP" || m == "INTSP" || m == "INTDP" || m == "SPTRUNC") return true;
     if (m == "SHL" || m == "SHR" || m == "SHRU") return o == 0;
     if (startsWith(m, "MPY") || m == "ADDSP" || m == "SUBSP" || m == "ADDDP" || m == "SUBDP") return o == 1;
     return false;
@@ -2431,6 +2431,7 @@ unsigned unitsFor(const Line &l) {
     }
     if (m == "NOT") return UL | US | UD;
     if (m == "NEG") return UL | US;
+    if (m == "ABS") return UL;
     if (m == "MV") return pair ? UL : UL | US | UD;
     if (m == "ZERO") return UL;
     if (m == "CLR" || m == "EXT" || m == "EXTU" || m == "SHL" || m == "SHR" || m == "SHRU") return US;

@@ -130,6 +130,7 @@ private:
     std::unique_ptr<opt::Costs> costs_;
     std::unique_ptr<Inliner> inliner_;
     std::map<std::string, const Function *> bodies_;
+    bool absInPlace(const Call &n);
     int inlineDepth_ = 0;                     // callees walked in place around this point
     int localBase_ = 0;                       // added to every frame offset: 0, or the callee's place
     int inlineTop_ = 0;                       // past the innermost callee's locals: where the next one nests

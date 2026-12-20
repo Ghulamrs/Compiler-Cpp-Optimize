@@ -106,6 +106,7 @@ const Opcode kTable[] = {
     {"subss", K::Rmw, N, 0},
     {"mulss", K::Rmw, N, 0},
     {"divss", K::Rmw, N, 0},
+    {"sqrtsd", K::Rmw, N, 0},     // keeps b's upper half: read as well as written
     {"pxor", K::Rmw, N | Z, 0},
     {"xorps", K::Rmw, N | Z, 0},
     {"xorpd", K::Rmw, N | Z, 0},
