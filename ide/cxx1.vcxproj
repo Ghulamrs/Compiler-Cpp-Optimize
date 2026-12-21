@@ -147,6 +147,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\Abi.h" />
     <ClInclude Include="..\src\Ast.h" />
+    <ClInclude Include="..\src\CLibraryHeader.h" />
     <ClInclude Include="..\src\Driver.h" />
     <ClInclude Include="..\src\Lexer.h" />
     <ClInclude Include="..\src\Mangle.h" />

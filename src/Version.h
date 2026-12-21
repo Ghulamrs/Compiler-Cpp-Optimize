@@ -860,12 +860,7 @@
 // projects, due redefinitions"); two definitions of the program's own stay refused, [cpp.replace]/2. NULL stays 0,
 // the library's, where a board's header says ((void *)0): this is C++, where that converts to no other pointer.
 //
-// 2.0 (2026-12-14, this tree's line - C++Optimize c4725ec7): std::nothrow is named by no program cpp11 writes. TI's rts6740 defines the nothrow operators and
-// not the std::nothrow object, so <memory>'s allocations and a new-expression's nothrow deallocation pass a local tag;
-// TI's lnk6x links all 582 tms6747 cases on winride, where memory-shared-ptr had stopped on _ZSt7nothrow.
-// Sealed first as 1.100 (99ade526) and renumbered 2.0 the same day, at the user's word.
-//
-// 2.0 (2026-12-14, GRIDE's line - GRIDE3 988b68c): after 1.99 comes 2.0, not 1.100 (the user, 2026-12-14). Fable 5.2's review of everything since
+// 2.0 (2026-12-14): after 1.99 comes 2.0, not 1.100 (the user, 2026-12-14). Fable 5.2's review of everything since
 // Setup 1.10.23 found 1.99's redefinition warning naming a program's header as the library's (`#define EOF (-2)` in a
 // header before <stdio.h>), and NULL's quoting '((void *)0)' for a program's `0L` or `nullptr` and dropping it: the
 // warning now says which of the two is the library's, NULL is kept 0 only against a program's (void *) spelling and
@@ -875,11 +870,7 @@
 // winbond_spi_flash *to_winbond_spi_flash(...)`, stopped with "this declaration has no type"), as TI's cl6x, GCC and cl
 // take them; c90 1.15 takes the three in C.
 //
-// 2.2 (2026-12-15, this tree's line - C++Optimize 4fb794d8): the two lines' 2.0 and GRIDE's 2.1 brought together - std::nothrow named by no program, the
-// redefinition warning and NULL as GRIDE's 2.0 has them, and __inline and __inline__ as GRIDE's 2.1. Both lines had
-// written 2.0 for a different change, so the merge takes the next number (the user, 2026-12-15).
-//
-// 2.2 (2026-12-15, GRIDE's line - GRIDE3 011cdf8): Fable 5.2's review of cpp11, c90 and shalimar over their last five versions (the user's scheduled
+// 2.2 (2026-12-15): Fable 5.2's review of cpp11, c90 and shalimar over their last five versions (the user's scheduled
 // "review all the three compilers"). A C-style or functional cast from a base pointer or reference to a derived one,
 // `(D *)pb`, `(D &)*pb`, `DP(pb)`, is static_cast's downcast ([expr.cast]/4) and walks back by the base's offset - it
 // had left the base subobject's address unchanged, wrong code wherever the base is not the first (and every .c of a
@@ -902,12 +893,7 @@
 // And a name that is also a register's - `extern "C" int B3(int)`, `int a4;` - is written ||B3||, TI's escape (cl6x
 // writes every C name so), where asm6x had read the register: B3(41) gave 41.
 //
-// 2.5 (2026-12-16, this tree's line - C++Optimize 5383093f): GRIDE's 2.2 to 2.4 brought onto this tree's 2.2, which already held both lines' 2.0 and GRIDE's
-// 2.1: std::nothrow named by no program, as this tree's 2.0 has it, and everything GRIDE's 2.2, 2.3 and 2.4 changed.
-// Both lines had written 2.2 for a different change, so the merge takes the next number, as for 2.2 (the user,
-// 2026-12-15).
-//
-// 2.5 (GRIDE's line - GRIDE3 5789be9, 2026-12-16, the full-scale audit's refusals, mending plan WP2.3): `arr->m` decays the array first (C7). A
+// 2.5 (2026-12-16, the full-scale audit's refusals, mending plan WP2.3): `arr->m` decays the array first (C7). A
 // '?:' or comma whose arm is a bit-field is read arm by arm and written to the arm it names - `c ? s.a : s.b`,
 // `(s.d, s.a) = 11`, `(c ? s.a : s.b)++`, `(s.a = 3) = 9` - and its address, or a non-const reference to it, is
 // refused at its line; a message the code generator still gives is followed by the statement's file:line (C8).
@@ -938,9 +924,6 @@
 // refused by name (question Q3: refused at first were all but the general and segment registers', `k1`, `ymm2`, `cr0`
 // as well; the user decided on 2026-12-17 that those build). Conformance set q206. (Corrected the same day after
 // Fable 5.2's review, docs\reviews\mending-2026-12\WP2.4-fable-review.md.)
-// Here 2.6 is GRIDE's 2.5 and 2.6 brought onto this tree's 2.5, which holds the std::nothrow fix as well; GRIDE's
-// 2.6 is a number this tree had not used, so the merge keeps it.
-//
 // 2.7 (2026-12-18, the mending plan's WP2.5, items D6, D7 and D21 a of the full-scale audit), CodeView only: a
 // procedure's DbgStart is after its parameters are stored, so a stop at a one-line function's line reads them; at
 // -O1/-O2 a local the allocator keeps in a register is an S_LOCAL with an S_DEFRANGE_REGISTER for each stretch where
@@ -956,10 +939,24 @@
 // writes it, so a step over an `if` that was not taken no longer shows the `if` body's last line (D10); every object
 // defined at namespace scope and every static data member is a DW_TAG_variable at its symbol, named as written
 // (geo::depth), outside any subprogram, so sim6747 and vm6747 print and watch it (D11).
-// Here 2.8 is GRIDE's 2.7 and 2.8 brought onto this tree's 2.6, the std::nothrow fix with them; 2.8 is unused here.
-#define CXX1_VERSION      "2.8"
-#define CXX1_SEAL_DATE    "18-12-2026"
-#define CXX1_SEAL_FILE    "cxx1-2.8.dat"
+// 2.9 (2026-12-21): the speed round of C++Optimize b867b872 (2026-12-20), merged onto 2.8 from GRIDE1's source
+// 4ba67ec, which stood on GRIDE's 2.8 as Setup 1.10.39 had it. x86-64: calls walked in place six deep, -O1 walking a
+// tiny callee in place, fabs, sqrt, abs and labs as instructions, a small leaf reached through a table kept in one
+// 64-byte line, temporaries in frame slots in functions with funclets. C6747: ABS, a noexcept callee that cannot throw
+// walked in place, a load kept off the slot after a store, the first turns of a compare loop run before its window.
+// The library: a string compared with a C string in one pass, vectors of plain bytes moved as bytes, a map's and a
+// set's nodes taken in blocks. Mended with it: an ordinary function hides a namespace's template that is not
+// reachable (`negate` beside std::negate); no program names std::nothrow, which TI's rts6740 does not define; a cpp11
+// run from its tree finds the C and Windows headers.
+// And found by the merge: with GRIDE's masm the code generator did not know it was inside a handler or a cleanup, so a
+// call of five or more arguments there wrote the fifth over the frame pointer the handler had saved, and the program
+// stopped (Masm.cpp, beginFunclet; conformance m29). And an element in braces inside a braced list - `vector<vector<int> >
+// v = {{1, 2}, {3}}` - had its initializer_list constructor called without that constructor's default arguments, which
+// were then whatever the registers held, and was never destroyed (ParserClass.cpp, buildInitializerList). A C library
+// function called undeclared has its header named: memcpy <string.h>, std::memcpy <cstring> (CLibraryHeader.h).
+#define CXX1_VERSION      "2.9"
+#define CXX1_SEAL_DATE    "21-12-2026"
+#define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).
 #define CXX1_BANNER "©2026 G. R. Akhtar - C++03 with C++11 extensions"

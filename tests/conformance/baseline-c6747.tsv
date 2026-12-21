@@ -2140,3 +2140,6 @@ q206	masm	an02_assembler_words_the_first_list_missed	pass	pass	pass
 q206	masm	an03_register_names_as_extern_c_names	pass	pass	pass
 q206	masmneg	an01_register_names_as_extern_c_names	accepted	accepted	accepted
 q206	masmneg	an02_xmm15_alone_as_an_extern_c_name	accepted	accepted	accepted
+m29	eh	an01_five_argument_calls_in_handlers	pass	pass	pass
+m29	names	an02_function_hides_a_library_template	pass	pass	pass
+m29	init	an03_braced_elements_take_the_defaults	pass	pass	pass

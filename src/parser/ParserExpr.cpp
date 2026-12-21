@@ -1817,7 +1817,7 @@ ExprPtr Parser::primary(Program *program) {
         }
         // `take(N::nl)` - the function itself, written qualified and not called.
         if (ExprPtr f = functionAsValue(full, qpos)) return f;
-        src_.fail(qpos, "'" + full + "' was not declared in '" + scope + "'");
+        src_.fail(qpos, "'" + full + "' was not declared in '" + scope + "'" + libraryHint(full));
     }
 
     if (peek().kind == TokenKind::Ident && peekAt(1).is("::") &&

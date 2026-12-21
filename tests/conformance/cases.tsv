@@ -2140,3 +2140,6 @@ q206	masm	an02_assembler_words_the_first_list_missed	pos	output	0	cpp11 2.6 (the
 q206	masm	an03_register_names_as_extern_c_names	pos	output	0	cpp11 2.6 (Q3, as the user decided it): registers other than xmm0-xmm15 are names like any other word; cl /EHsc gives the expected output
 q206	masmneg	an01_register_names_as_extern_c_names	neg	refuse		cpp11 2.6 (Q3): xmm0-xmm15 refused, Windows only - the C6747's assembler takes them
 q206	masmneg	an02_xmm15_alone_as_an_extern_c_name	neg	refuse		cpp11 2.6 (Q3, the review of its commit): xmm15 alone, the upper edge of the refusal; Windows only - the C6747's assembler takes it
+m29	eh	an01_five_argument_calls_in_handlers	pos	output	0	cpp11 2.9: a call of five arguments in a handler and a cleanup wrote the fifth over the saved frame pointer on Windows, at every level; cl /EHsc gives the expected output
+m29	names	an02_function_hides_a_library_template	pos	output	0	cpp11 2.9: an ordinary function hides a namespace's template that is not reachable (negate beside std::negate); cl /EHsc gives the expected output
+m29	init	an03_braced_elements_take_the_defaults	pos	output	0	cpp11 2.9: an element of a braced list that is itself braced had its initializer_list constructor called without that constructor's default arguments, and was not destroyed; cl /EHsc gives the expected output

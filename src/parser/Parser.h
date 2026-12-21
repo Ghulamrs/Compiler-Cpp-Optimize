@@ -3,6 +3,7 @@
 #include "../Source.h"
 #include "../Abi.h"
 #include "../Ast.h"
+#include "../CLibraryHeader.h"
 #include "../Lexer.h"
 #include "../Mangle.h"
 #include "../Type.h"
@@ -726,6 +727,15 @@ private:
     // The key a declaration belongs under, a new one where another namespace has the bare name.
     std::string templateKeyFor(const TemplateDecl &decl);
     bool templateReachable(const TemplateDecl &decl, const std::string &written) const;
+    // What an undeclared name's message adds where the C library has a function of it: `memcpy` and its <cstring>.
+    static std::string libraryHint(const std::string &name) {
+        const bool inStd = name.compare(0, 5, "std::") == 0;
+        const char *h = cLibraryHeader(inStd ? name.substr(5) : name);
+        if (h == nullptr) return std::string();
+        const std::string header = h;                           // "<string.h>", and "<cstring>" for std::
+        const std::string cxx = "<c" + header.substr(1, header.size() - 4) + ">";
+        return "; it is the C library's: include " + (inStd ? cxx : header);
+    }
     bool templateQualifiedBy(const std::string &written) const;
     // The key of the template a specialization, or a template's name as a type, was made from.
     std::string templateKeyOf(const Type *t) const;
@@ -1154,10 +1164,11 @@ private:
         if (currentClass_ != nullptr &&
             (currentClass_->findStaticMember(name) != nullptr || currentClass_->findMember(name) != nullptr)) return false;
         if (findLocal(name) != nullptr || findGlobal(name) != nullptr) return false;
-        // [basic.lookup.unqual]/1: an ordinary function the name finds hides a namespace's template that
+        // [basic.lookup.unqual]/1: an ordinary function the name finds hides a namespace's class template that
         // is not reachable here - `negate` in an unnamed namespace beside std::negate, which <functional> declares.
+        // Not a function template: those are one overload set with the functions, and `using std::swap` finds both.
         const std::map<std::string, TemplateDecl>::const_iterator t = findTemplate(name);
-        if (t != templates_.end() && !templateReachable(t->second, name))
+        if (t != templates_.end() && t->second.isClass && !templateReachable(t->second, name))
             for (const std::string &key : lookupKeys(name, nullptr, nullptr))
                 if (overloadsOf(key) != nullptr) return false;
         return true;

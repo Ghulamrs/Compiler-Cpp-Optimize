@@ -1838,7 +1838,7 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
                                cls->describe() + "', which is not supported yet - "
                                "name a variable of that type and use that");
         refuseUncaptured(name, pos);
-        src_.fail(pos, "'" + name + "' was not declared - a prototype must come first");
+        src_.fail(pos, "'" + name + "' was not declared - a prototype must come first" + libraryHint(name));
     }
 
     std::vector<std::size_t> viable;

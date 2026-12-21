@@ -79,6 +79,7 @@
     <ClInclude Include="..\src\Driver.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\src\Lexer.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\src\Mangle.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\src\CLibraryHeader.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\src\Name.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\src\Operator.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\src\Preprocessor.h"><Filter>Header Files</Filter></ClInclude>

@@ -2905,46 +2905,8 @@ ExprPtr Parser::buildInitializerList(const Type *ilType, Init &in,
         return arr;
     };
 
-    // **A class element with an initializer_list constructor is built through
-    // it, not aggregate-initialised.**
     const Type *plainElem = elem->unqualified();
-    const Type *innerIl = nullptr;
-    // Only where every element is itself braced: `vector<string> v = {"one", "two"}` copy-initialises each
-    // string from its C string ([dcl.init.list]/5), as the branch after this one does.
-    bool everyBraced = true;
-    for (std::size_t i = 0; i < in.items.size(); i++) everyBraced = everyBraced && in.items[i].isList;
-    const Signature *innerCtor = plainElem->isStructOrUnion() && everyBraced
-        ? initializerListConstructor(plainElem, &innerIl) : nullptr;
-    // [over.match.list]/1: an element whose items its initializer_list cannot hold is built by the class's other
-    // constructors, as it is outside a list - `{"x", "y"}` for a class with (initializer_list<char>) and
-    // (const char *, const char *) (1.80: the list constructor was called with it and refused its items).
-    for (std::size_t i = 0; innerCtor != nullptr && i < in.items.size(); i++)
-        if (!initializerListFits(innerIl, in.items[i])) innerCtor = nullptr;
-    if (innerCtor != nullptr) {
-        markUsed(innerCtor);
-        const std::string sym = innerCtor->symbol;
-        const Type *innerParam = innerCtor->params[0];
-        const Type *elemPtr = types_.pointerTo(plainElem);
-        for (std::size_t i = 0; i < in.items.size(); i++) {
-            if (!in.items[i].isList)
-                src_.fail(in.items[i].pos, "this element is built from a braced "
-                          "list and this initialiser is not braced");
-            ExprPtr list = buildInitializerList(innerIl, in.items[i], pos, into, fullExpression);
-            ExprPtr arr = backing();
-            ExprPtr idx(new Num(static_cast<long long>(i)));
-            idx->setType(types_.get(Kind::Int));
-            ExprPtr addr = arithmetic(BinOp::Add, decay(std::move(arr)),
-                                      std::move(idx), pos);
-            std::vector<ExprPtr> all;
-            all.push_back(std::move(addr));
-            all.push_back(std::move(list));
-            std::vector<const Type *> ps{ elemPtr, innerParam };
-            into.push_back(StmtPtr(new ExprStmt(
-                completeCall(plainElem->tag(), sym, nullptr,
-                             types_.get(Kind::Void), ps, false, pos,
-                             std::move(all)))));
-        }
-    } else if (plainElem->isStructOrUnion() && hasConstructors(plainElem->tag())) {
+    if (plainElem->isStructOrUnion() && hasConstructors(plainElem->tag())) {
         // [dcl.init.list]/5: each element is copy-initialised from its initialiser, by a constructor.
         const Type *elemPtr = types_.pointerTo(plainElem);
         const Signature *elemDtor = destructorOf(plainElem);
@@ -2978,19 +2940,6 @@ ExprPtr Parser::buildInitializerList(const Type *ilType, Init &in,
                 into.push_back(StmtPtr(new ExprStmt(std::move(store))));
                 continue;
             }
-            // A list of lists: the inner list makes its own array, as this one has, and no constructor.
-            if (in.items[i].isList && isInitializerListType(plainElem)) {
-                ExprPtr inner = initializerListExpr(plainElem, in.items[i], in.items[i].pos);
-                ExprPtr arr = backing();
-                ExprPtr idx(new Num(static_cast<long long>(i)));
-                idx->setType(types_.get(Kind::Int));
-                ExprPtr slot(new Unary('*', arithmetic(BinOp::Add, decay(std::move(arr)), std::move(idx), pos)));
-                slot->setType(plainElem);
-                ExprPtr store(new Assign(std::move(slot), std::move(inner)));
-                store->setType(plainElem);
-                into.push_back(StmtPtr(new ExprStmt(std::move(store))));
-                continue;
-            }
             if (in.items[i].isList) {
                 checkNotAbstract(plainElem, in.items[i].pos, "an element of this initializer_list would make");
                 // one of several elements, and this one its class's initializer_list holds: that constructor's
@@ -2999,18 +2948,22 @@ ExprPtr Parser::buildInitializerList(const Type *ilType, Init &in,
                                                                       : initializerListConstructor(plainElem, &itemIl);
                 if (itemCtor != nullptr && initializerListFits(itemIl, in.items[i])) {
                     markUsed(itemCtor);
-                    const std::string sym = itemCtor->symbol;
-                    const Type *itemParam = itemCtor->params[0];
-                    ExprPtr list = buildInitializerList(itemIl, in.items[i], pos, into, fullExpression);
+                    // Its other parameters have defaults, which the call leaves out ([dcl.fct.default]); unsaid until
+                    // 2.9, the constructor read them from whatever the registers held.
+                    const Signature listCtor = *itemCtor;
+                    std::vector<ExprPtr> given;
+                    given.push_back(buildInitializerList(itemIl, in.items[i], pos, into, fullExpression));
+                    applyDefaults(listCtor, given, in.items[i].pos);
                     ExprPtr arr = backing();
                     ExprPtr idx(new Num(static_cast<long long>(i)));
                     idx->setType(types_.get(Kind::Int));
                     std::vector<ExprPtr> all;
                     all.push_back(arithmetic(BinOp::Add, decay(std::move(arr)), std::move(idx), pos));
-                    all.push_back(std::move(list));
-                    std::vector<const Type *> ps{ elemPtr, itemParam };
+                    for (ExprPtr &a : given) all.push_back(std::move(a));
+                    std::vector<const Type *> ps{ elemPtr };
+                    ps.insert(ps.end(), listCtor.params.begin(), listCtor.params.end());
                     into.push_back(StmtPtr(new ExprStmt(
-                        completeCall(plainElem->tag(), sym, nullptr, types_.get(Kind::Void), ps, false, pos,
+                        completeCall(plainElem->tag(), listCtor.symbol, nullptr, types_.get(Kind::Void), ps, false, pos,
                                      std::move(all)))));
                     built(i);
                     continue;
@@ -6210,13 +6163,13 @@ Parser::lookupSignature(const std::string &name,
                     return f;
             }
     }
-    src_.fail(pos, "'" + name + "' was not declared - a prototype must come first");
+    src_.fail(pos, "'" + name + "' was not declared - a prototype must come first" + libraryHint(name));
 }
 
 const Parser::Signature &Parser::lookupFunction(const std::string &name,
                                                 std::size_t pos) const {
     if (const Signature *s = findFunction(name)) return *s;
-    src_.fail(pos, "'" + name + "' was not declared - a prototype must come first");
+    src_.fail(pos, "'" + name + "' was not declared - a prototype must come first" + libraryHint(name));
 }
 
 void Parser::blockFunctionDeclaration(const Declared &d) {

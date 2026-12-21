@@ -1212,6 +1212,10 @@ void MasmCodeGen::storeUnwindHelp(int slot) {
 // inside another is cut out of it first - the slices nest.
 std::string MasmCodeGen::beginFunclet(std::size_t pos, int number, bool cleanup) {
     if (optimizing()) optimizer_->funcletBegin();
+    // As the COFF back end says it (X86_64Linux::beginFunclet): the funclet's frame is 32 bytes of its own, so a
+    // temporary is pushed and a stack argument given room; unsaid until 2.9, a call of five arguments in a handler
+    // or a cleanup wrote the fifth over the rbp the funclet had saved, at every level.
+    inFunclet_ = true;
     atOutput([this] {
         masm_.raw("");                   // nothing pending inside the slice
         funcletMarks_.push_back(out_.size());
@@ -1242,6 +1246,7 @@ void MasmCodeGen::funcletLeave(const std::string &label) {
 }
 
 void MasmCodeGen::closeFunclet(const std::string &tail) {
+    inFunclet_ = !outerFunclets_.empty();
     const std::string sym = funcletSymbol_;
     funcletDebugEnd();
     // Written here as raw text, so said to be defined: an early exit's `jmp $LNleave$` made it an EXTERN otherwise.

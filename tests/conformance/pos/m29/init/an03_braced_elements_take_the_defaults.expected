@@ -1,0 +1,12 @@
+[2 77 5][1 77 5]
+alive 0 made 2
+[2 77 5][-1 -1 -1][1 77 5]
+alive 0 made 5
+(2 77 5)(1 77 5) alive 2
+alive 0 made 7
+(2 77 5)(1 77 5) alive 4
+(2 77 5)(-1 -1 -1)(1 77 5) alive 5
+alive 0 made 12
+3 77 1 5
+alive 0 made 16
+2 3
