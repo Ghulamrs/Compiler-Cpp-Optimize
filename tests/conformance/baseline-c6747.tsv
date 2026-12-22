@@ -2143,3 +2143,4 @@ q206	masmneg	an02_xmm15_alone_as_an_extern_c_name	accepted	accepted	accepted
 m29	eh	an01_five_argument_calls_in_handlers	pass	pass	pass
 m29	names	an02_function_hides_a_library_template	pass	pass	pass
 m29	init	an03_braced_elements_take_the_defaults	pass	pass	pass
+m210	codegen	cg01_an_operand_tested_again	pos	pass	pass	pass

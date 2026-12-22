@@ -2143,3 +2143,4 @@ q206	masmneg	an02_xmm15_alone_as_an_extern_c_name	neg	refuse		cpp11 2.6 (Q3, the
 m29	eh	an01_five_argument_calls_in_handlers	pos	output	0	cpp11 2.9: a call of five arguments in a handler and a cleanup wrote the fifth over the saved frame pointer on Windows, at every level; cl /EHsc gives the expected output
 m29	names	an02_function_hides_a_library_template	pos	output	0	cpp11 2.9: an ordinary function hides a namespace's template that is not reachable (negate beside std::negate); cl /EHsc gives the expected output
 m29	init	an03_braced_elements_take_the_defaults	pos	output	0	cpp11 2.9: an element of a braced list that is itself braced had its initializer_list constructor called without that constructor's default arguments, and was not destroyed; cl /EHsc gives the expected output
+m210	codegen	cg01_an_operand_tested_again	pos	output	0	&& and || with an operand tested twice, as a value: wrong on the C6747 at -O1, -O2 and -Os up to 2.10

@@ -962,6 +962,13 @@ void numberValues(std::vector<Line> &v) {
     std::map<long, std::size_t> defAt;          // number -> the line that made it, this run
     long next = 1, stores = 0;
     std::size_t runStart = 0;
+    std::map<std::string, std::size_t> labelAt;
+    for (std::size_t i = 0; i < v.size(); i++) if (isLabel(v[i])) labelAt[labelName(v[i])] = i;
+    // Whether reg is read where the conditional branch at k goes: a run falls past such branches, and each leaves it.
+    auto readAtTarget = [&](std::size_t k, const std::string &reg) -> bool {
+        std::map<std::string, std::size_t>::const_iterator t = labelAt.find(v[k].ops[0]);
+        return t == labelAt.end() || (liveInAt(v, t->second) & bitOf(reg)) != 0;
+    };
     auto reset = [&](std::size_t at) { val.clear(); made.clear(); defAt.clear(); next++; stores++; runStart = at; };
     // The number's register was overwritten before the remake: the line that made it is given a fresh
     // register - one dead there and untouched up to here - its readers up to the next write of the old
@@ -977,6 +984,10 @@ void numberValues(std::vector<Line> &v) {
             end = k;
             break;
         }
+        // A branch out of the run before that write takes D's value with it where D is read there: `a && b && a` returns
+        // the first `a != 0` from its first exit, and the return knows it as A4 alone.
+        for (std::size_t k = p + 1; k < end; k++)
+            if (v[k].instr && isBranch(v[k].mnem) && readAtTarget(k, D)) return std::string();
         for (int n = 16; n < 32; n++) {
             const std::string F = "A" + std::to_string(n);
             bool ok = deadAfter(v, p, F);
