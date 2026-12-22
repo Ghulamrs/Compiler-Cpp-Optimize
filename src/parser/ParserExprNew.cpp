@@ -859,9 +859,12 @@ const Parser::Signature *Parser::convertingConstructor(const Type *to,
     const Type *plain = to->unqualified();
     if (!plain->isStructOrUnion()) return nullptr;
     std::vector<const Type *> one(1, from.type());
+    const std::size_t madeFrom = candidateSpecializations_.size();
     instantiateConstructorTemplates(plain, one, pos);
-    const std::vector<std::size_t> *set = overloadsOf(constructorKey(plain->tag()));
-    if (set == nullptr) return nullptr;
+    const std::vector<std::size_t> *all = overloadsOf(constructorKey(plain->tag()));
+    if (all == nullptr) return nullptr;
+    const std::vector<std::size_t> own = thisCallsCandidates(*all, madeFrom);
+    const std::vector<std::size_t> *set = &own;
 
     // **Ranked, not counted**: once a constructor template has been instantiated for an int,
     // `W(const int &)` stands beside `W(const double &)` for a 2.5, and [over.match.best] picks.
@@ -990,9 +993,12 @@ const Parser::Signature *Parser::conversionOverConstructor(const Type *plain, co
 // count and rank checks resolveOverload makes, without its refusal.
 bool Parser::constructorViable(const Type *cls, const std::vector<ExprPtr> &args,
                                std::size_t pos) {
+    const std::size_t madeFrom = candidateSpecializations_.size();
     instantiateConstructorTemplates(cls->unqualified(), args, pos);
-    const std::vector<std::size_t> *set =
-        overloadsOf(constructorKey(cls->unqualified()->tag()));
+    const std::vector<std::size_t> *all = overloadsOf(constructorKey(cls->unqualified()->tag()));
+    const std::vector<std::size_t> own = all != nullptr ? thisCallsCandidates(*all, madeFrom)
+                                                        : std::vector<std::size_t>();
+    const std::vector<std::size_t> *set = all != nullptr ? &own : nullptr;
     for (std::size_t k = 0; set != nullptr && k < set->size(); k++) {
         const Signature &f = functions_[(*set)[k]];
         if (f.variadic ? args.size() < leastArguments(f)

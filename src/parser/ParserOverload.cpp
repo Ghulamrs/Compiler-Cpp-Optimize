@@ -1588,6 +1588,19 @@ void Parser::instantiateAdlTemplates(const std::string &written, const std::vect
     instantiateViableTemplates(more, argTypes, pos, nullptr);
 }
 
+// [temp.over]/1: a member template's specialization is a candidate for the call that deduced it, not for
+// every later call under the same name - `string(3u, 4u)` made `string<unsigned>(unsigned, unsigned)`, and
+// `string(1 + k % 5, 'k')` then found it ambiguous with `string(size_type, char)`.
+std::vector<std::size_t> Parser::thisCallsCandidates(const std::vector<std::size_t> &set, std::size_t from) const {
+    std::vector<std::size_t> kept;
+    for (std::size_t i : set)
+        if (!functions_[i].fromMemberTemplate ||
+            std::find(candidateSpecializations_.begin() + from, candidateSpecializations_.end(), i) !=
+                candidateSpecializations_.end())
+            kept.push_back(i);
+    return kept;
+}
+
 Parser::Signature Parser::resolveOverload(const std::string &written,
                                           const std::vector<ExprPtr> &args,
                                           std::size_t pos,
@@ -1670,12 +1683,19 @@ Parser::Signature Parser::resolveOverload(const std::string &written,
     // deduces from the arguments is instantiated before the set is read.
     bool inherits = false;
     for (const auto &from : inheritFrom_) inherits = inherits || constructorKey(from.first) == name;
-    if (memberTemplates_.count(name) != 0 || inherits) {
+    const std::size_t madeFrom = candidateSpecializations_.size();
+    const bool deducedHere = memberTemplates_.count(name) != 0 || inherits;
+    if (deducedHere) {
         std::vector<const Type *> argTypes;
         for (std::size_t i = 0; i < args.size(); i++) argTypes.push_back(deductionArgType(*args[i]));
         instantiateViableMemberTemplatesUnder(name, argTypes, pos);
     }
     const std::vector<std::size_t> *set = later ? &visible : overloadsOf(name);
+    std::vector<std::size_t> ownCall;
+    if (deducedHere && set != nullptr) {
+        ownCall = thisCallsCandidates(*set, madeFrom);
+        set = &ownCall;
+    }
 
     // **[namespace.udir]/2: a using-directive's names join the global namespace's, they do not hide them** -
     // `using namespace s;` at file scope and `twice(3.0)` sees `::twice(double)` beside `s::twice(const E &)`

@@ -679,6 +679,7 @@ private:
     std::set<std::string> virtualBaseInitialisers_;
     // Member-template specializations made as *candidates*: one never chosen is emitted by neither oracle.
     std::vector<std::size_t> candidateSpecializations_;
+    std::vector<std::size_t> thisCallsCandidates(const std::vector<std::size_t> &set, std::size_t from) const;
     void pruneUnchosenCandidates(Program &program);
     // Inline functions the program wrote, emitted where defined and dropped at the end unless odr-used.
     std::set<std::string> discardableInline_;
