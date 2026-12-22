@@ -694,6 +694,9 @@ public:
     int interrupt() const { return interrupt_; }
     const std::string &interruptEntry() const { return interruptEntry_; }
     void setInterrupt(int kind, std::string entry) { interrupt_ = kind; interruptEntry_ = std::move(entry); }
+    // TI's #pragma CODE_SECTION on the C6747 (2.10): the section its code goes into - empty for .text.
+    const std::string &codeSection() const { return codeSection_; }
+    void setCodeSection(std::string s) { codeSection_ = std::move(s); }
 
     // A second name for the same code, emitted as an extra label in front of it.
     // Itanium gives a constructor C1 for a complete object and C2 for a base and
@@ -744,6 +747,7 @@ private:
     bool isInline_ = false;
     int interrupt_ = 0;
     std::string interruptEntry_;
+    std::string codeSection_;
     std::string name_;
     std::string symbol_;
     std::string displayName_;

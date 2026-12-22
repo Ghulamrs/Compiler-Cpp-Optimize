@@ -960,6 +960,49 @@ void Preprocessor::pragma(const std::string &spec, const Tok &at) {
         const std::string word = p.substr(0, e);
         if (word == "DATA_ALIGN")
             warn(at, "'#pragma DATA_ALIGN' is TI's, and this compiler ignores it - write alignas(N) on the object");
+        // 2.10: CODE_SECTION is honoured on the C6747 (the user, 2026-12-22: selected functions placed at an address of
+        // their own by the linker command file). TI's C++ form, CODE_SECTION("section") before the function, and its C
+        // form, CODE_SECTION(f, "section"), become __code_section_named("section"); and __code_section_named(f, "section");,
+        // which the parser reads at namespace scope; the backend opens that section for the function. DATA_SECTION, and
+        // CODE_SECTION elsewhere, are ignored and said, as before.
+        else if (word == "CODE_SECTION" && macros_.count("__TMS320C6X__") != 0) {
+            std::string arg = p.substr(e);
+            while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg[0]))) arg.erase(0, 1);
+            while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg[arg.size() - 1]))) arg.erase(arg.size() - 1);
+            std::string fn, sec;
+            bool good = arg.size() >= 2 && arg[0] == '(' && arg[arg.size() - 1] == ')';
+            if (good) {
+                std::string in = arg.substr(1, arg.size() - 2);
+                const std::size_t q = in.find('"');
+                const std::size_t comma = in.find(',');
+                if (comma != std::string::npos && (q == std::string::npos || comma < q)) { fn = in.substr(0, comma); in = in.substr(comma + 1); }
+                auto trim2 = [](std::string s) {
+                    while (!s.empty() && std::isspace(static_cast<unsigned char>(s[0]))) s.erase(0, 1);
+                    while (!s.empty() && std::isspace(static_cast<unsigned char>(s[s.size() - 1]))) s.erase(s.size() - 1);
+                    return s;
+                };
+                fn = trim2(fn); in = trim2(in);
+                if (in.size() >= 2 && in[0] == '"' && in[in.size() - 1] == '"') sec = in.substr(1, in.size() - 2);
+                good = !sec.empty() && (fn.empty() || !std::isdigit(static_cast<unsigned char>(fn[0])));
+                for (char c : fn) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') good = false;
+                for (char c : sec) if (c == '"' || c == '\\' || std::isspace(static_cast<unsigned char>(c))) good = false;
+            }
+            if (!good)
+                fail(at, "'#pragma CODE_SECTION' names the section in quotes: CODE_SECTION(\".text:fast\") before the function, "
+                         "or CODE_SECTION(f, \".text:fast\")");
+            auto put = [&](const std::string &text, Tok::Kind kind) {
+                Tok t = at;
+                t.kind = kind; t.text = text; t.space = true; t.wsLen = 0; t.fromMacro = false;
+                emit(t);
+            };
+            put("__code_section_named", Tok::Ident);
+            put("(", Tok::Punct);
+            if (!fn.empty()) { put(fn, Tok::Ident); put(",", Tok::Punct); }
+            put("\"" + sec + "\"", Tok::String);
+            put(")", Tok::Punct);
+            put(";", Tok::Punct);
+            return;
+        }
         else if (word == "DATA_SECTION" || word == "CODE_SECTION")
             warn(at, "'#pragma " + word + "' is TI's, and this compiler ignores it - GRIDE's link puts every section "
                      "in one memory; a board's placement needs TI's linker command file and TI's link");

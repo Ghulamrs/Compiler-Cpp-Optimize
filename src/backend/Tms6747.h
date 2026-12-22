@@ -13,6 +13,7 @@
 #include <iosfwd>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -116,7 +117,10 @@ private:
     int frame_ = 0;                           // the locals, 8-aligned
     bool needsUnexpected_ = false;            // a noexcept function's table names __cxa_call_unexpected
     bool needsPr2_ = false;                   // a table past 64 KB names __c6xabi_unwind_cpp_pr2
-    bool anyExidx_ = false;                   // a function got an exception-index entry, so the personality is named
+    std::string section_ = ".text";           // the section the function being written is in (#pragma CODE_SECTION, 2.10)
+    std::string sectionLine() const { return section_ == ".text" ? std::string("\t.text\n") : "\t.sect\t\"" + section_ + "\"\n"; }
+    bool anyExidx_ = false;
+    std::set<std::string> exidxSections_;     // the code sections an index entry was written for (2.10)                   // a function got an exception-index entry, so the personality is named
     std::vector<std::string> savedRegs() const;
     unsigned unwindWord(bool needFrame) const;
     std::vector<unsigned> longUnwindWords() const;

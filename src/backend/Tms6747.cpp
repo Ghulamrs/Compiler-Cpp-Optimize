@@ -972,7 +972,7 @@ void Tms6747::emitExceptionTable(const Function &fn) {
     }
     t << "\t.ulong\t0\n\t.symdepend\t\"__c6xabi_unwind_cpp_pr" << (wide ? 2 : 3) << "\", \".c6xabi.extab:" << fn.symbol() << "\"\n";
     if (wide) needsPr2_ = true;
-    out_ << pads.str() << fnEnd << ":\n" << t.str() << "\t.text\n";
+    out_ << pads.str() << fnEnd << ":\n" << t.str() << sectionLine();
     if (states) needsUnexpected_ = true;
 }
 // A4 = (value == 0) ? 1 : 0, for the value of type t in the accumulator. A
@@ -2646,7 +2646,10 @@ void Tms6747::emitFunction(const Function &fn) {
     std::string params = out_.str();
     out_.str(std::string());
 
-    out_ << "\t.text\n";
+    // 2.10: a function #pragma CODE_SECTION names goes into its section, as TI's cl6x puts it, and its unwind entry into
+    // .c6xabi.exidx:<section> - asm6x ties that table to the code section its name ends with
+    section_ = fn.codeSection().empty() ? std::string(".text") : fn.codeSection();
+    out_ << sectionLine();
     // an interrupt service routine: its entry at the name the program gave, the function itself after it
     if (fn.interrupt() != 0) out_ << interruptEntry(symName(fn.interruptEntry()), symName(fn.symbol()), fn.isStatic(), fn.interrupt() == 2);
     // An inline definition may appear in several translation units, so the
@@ -2738,10 +2741,10 @@ void Tms6747::emitFunction(const Function &fn) {
     const bool states = fn.isNoexcept() || !fn.exceptionSpec().empty();
     bool calls = !callSites().empty() || states;
     for (const std::string &r : savedRegs()) if (r == "B3") calls = true;
-    if (calls) anyExidx_ = true;
+    if (calls) { anyExidx_ = true; exidxSections_.insert(section_); }
     if (calls)
-        out_ << "\t.sect\t\".c6xabi.exidx:.text\"\n\t.align\t4\n\t.ulong\t$EXIDX_FUNC(" << symName(fn.symbol()) << ")\n\t.ulong\t"
-             << (callSites().empty() && !states ? std::string(word) : "$EXIDX_EXTAB(\"__c6xabi_extab$" + fn.symbol() + "\")") << "\n\t.text\n";
+        out_ << "\t.sect\t\".c6xabi.exidx:" << section_ << "\"\n\t.align\t4\n\t.ulong\t$EXIDX_FUNC(" << symName(fn.symbol()) << ")\n\t.ulong\t"
+             << (callSites().empty() && !states ? std::string(word) : "$EXIDX_EXTAB(\"__c6xabi_extab$" + fn.symbol() + "\")") << "\n" << sectionLine();
 
     file_ += out_.str();
     out_.str(std::string());
@@ -2781,7 +2784,13 @@ void Tms6747::run(const Program &program) {
     // The personality routine the index entries name by number, which the
     // linker cannot otherwise see them need.
     if (anyExidx_)
-        file_ += "\t.global\t__c6xabi_unwind_cpp_pr3\n\t.symdepend\t\"__c6xabi_unwind_cpp_pr3\", \".c6xabi.exidx:.text\"\n";
+    {
+        // 2.10: from each index table the file has - one for each section #pragma CODE_SECTION opened, beside .text's: a
+        // file whose calling functions all went elsewhere has no .c6xabi.exidx:.text, and asm6x refuses a line naming it
+        file_ += "\t.global\t__c6xabi_unwind_cpp_pr3\n";
+        for (const std::string &s : exidxSections_)
+            file_ += "\t.symdepend\t\"__c6xabi_unwind_cpp_pr3\", \".c6xabi.exidx:" + s + "\"\n";
+    }
     if (needsPr2_) file_ += "\t.global\t__c6xabi_unwind_cpp_pr2\n";
     if (needsUnexpected_) file_ += "\t.global\t__cxa_call_unexpected\n";
     sink_ << tiExternals(tiSpelling(file_));

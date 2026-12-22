@@ -954,8 +954,13 @@
 // v = {{1, 2}, {3}}` - had its initializer_list constructor called without that constructor's default arguments, which
 // were then whatever the registers held, and was never destroyed (ParserClass.cpp, buildInitializerList). A C library
 // function called undeclared has its header named: memcpy <string.h>, std::memcpy <cstring> (CLibraryHeader.h).
-#define CXX1_VERSION      "2.9"
-#define CXX1_SEAL_DATE    "21-12-2026"
+// 2.10 (2026-12-22, the user: selected functions placed at an address of their own): TI's #pragma CODE_SECTION is
+// honoured on the C6747, its C++ form CODE_SECTION("sect") before the function and its C form CODE_SECTION(f, "sect"):
+// the function's code goes into that section, as TI's cl6x puts it, and its unwind entry into .c6xabi.exidx:<sect>,
+// where it was ignored with a warning. A linker command file then places it: `.text:fast > 0xC1000000`. DATA_SECTION is
+// still ignored and said; so is CODE_SECTION on Windows.
+#define CXX1_VERSION      "2.10"
+#define CXX1_SEAL_DATE    "22-12-2026"
 #define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 
 // The line every run prints first; what it claims is docs/EXCLUSIONS.md's to measure (review of 2026-10-08).

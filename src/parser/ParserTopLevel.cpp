@@ -296,6 +296,26 @@ void Parser::topLevel(Program &program) {
         expect(";");
         return;
     }
+    // #pragma CODE_SECTION, as the preprocessor hands it on (2.10): ("section") for the next function, (f, "section") for f
+    if (peek().kind == TokenKind::Ident && peek().is("__code_section_named")) {
+        at_++;
+        expect("(");
+        std::string fn;
+        if (peek().kind == TokenKind::Ident) {
+            fn = expectIdent("the name of the function the pragma places");
+            expect(",");
+        }
+        if (peek().kind != TokenKind::Str)
+            src_.fail(peek().pos, "'#pragma CODE_SECTION' names the section in quotes: CODE_SECTION(\".text:fast\") before the "
+                                  "function, or CODE_SECTION(f, \".text:fast\")");
+        const std::string sec = peek().text;
+        at_++;
+        expect(")");
+        expect(";");
+        if (fn.empty()) pendingCodeSection_ = sec;
+        else codeSectionFns_[interruptKey(fn)] = sec;
+        return;
+    }
     StorageClass sc;
     Qualifiers quals;
     std::size_t scPos = peek().pos;
@@ -2501,6 +2521,15 @@ void Parser::topLevel(Program &program) {
                                          variadic, regSaveSlot, d.pos,
                                          std::move(fnVars_)));
     program.functions.back().setSymbol(definedSymbol);
+    // #pragma CODE_SECTION (2.10): the C++ form takes the next function defined, the C form the one it names
+    if (!pendingCodeSection_.empty()) {
+        program.functions.back().setCodeSection(pendingCodeSection_);
+        pendingCodeSection_.clear();
+    } else if (memberOf == nullptr && !codeSectionFns_.empty()) {
+        const std::map<std::string, std::string>::const_iterator cs =
+            codeSectionFns_.find(absoluteName.empty() ? interruptKey(d.name) : absoluteName);
+        if (cs != codeSectionFns_.end()) program.functions.back().setCodeSection(cs->second);
+    }
     if (memberOf == nullptr) {
         // declared an interrupt service routine - here, on a declaration before, or by #pragma INTERRUPT: the entry
         // takes the name the program gave, and the function itself is its body (Function::interrupt)

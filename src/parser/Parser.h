@@ -1630,6 +1630,11 @@ private:
     bool interruptAllowed_ = false;
     bool implicitIntAllowed_ = false;   // 2.3: a namespace-scope name with no specifier before it is int (TI warns)
     std::map<std::string, int> interruptFns_;
+    // TI's #pragma CODE_SECTION on the C6747 (2.10), as the preprocessor hands it on: __code_section_named(f, "s"); - the
+    // C form, f's code in s, keyed as interruptFns_ is - and __code_section_named("s"); - the C++ form, the next function
+    // defined goes into s.
+    std::map<std::string, std::string> codeSectionFns_;
+    std::string pendingCodeSection_;
     // interruptFns_ is keyed as the table of functions is: the plain name at the global namespace or with C
     // linkage, the namespace before it otherwise - so that N::tick is not ::tick (the review of WP2.3).
     std::string interruptKey(const std::string &name) const {
