@@ -2333,6 +2333,8 @@ std::vector<std::string> Tms6747::savedRegs() const {
     }
     return r;
 }
+// The bytes those take below A15; A15 itself goes in the caller's word.
+int Tms6747::savedBytes() const { return align8(4 * (static_cast<int>(savedRegs().size()) - 1)); }
 // The frame as the second word of TI's exception index entry (tdeh_pr_c6000):
 // personality 3, SP restored from A15 (0x7f), the pop bitmask in the order
 // A15, B15-B10, B3, A14-A10 from bit 12 down, and B3 the return register.
@@ -2630,9 +2632,16 @@ void Tms6747::emitFunction(const Function &fn) {
         out_.str(std::string());
         planRegisters(fn);
         planFrame();
-        saveBytes_ = align8(4 * (static_cast<int>(savedRegs().size()) - 1));   // A15 goes in the caller's word
+        saveBytes_ = savedBytes();
     }
     walkBody(fn);
+    // The walk may keep a push in a callee-saved register the plan did not count on. The save area then reaches past
+    // the bytes the locals were laid under, and the body is written again below the larger one.
+    while (optimize_ > 0 && savedBytes() > saveBytes_) {
+        saveBytes_ = savedBytes();
+        out_.str(std::string());
+        walkBody(fn);
+    }
     std::string body = out_.str();
     out_.str(std::string());
     if (sretSlot_ != 0) {

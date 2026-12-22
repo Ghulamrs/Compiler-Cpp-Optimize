@@ -122,6 +122,7 @@ private:
     bool anyExidx_ = false;
     std::set<std::string> exidxSections_;     // the code sections an index entry was written for (2.10)                   // a function got an exception-index entry, so the personality is named
     std::vector<std::string> savedRegs() const;
+    int savedBytes() const;
     unsigned unwindWord(bool needFrame) const;
     std::vector<unsigned> longUnwindWords() const;
     int sretSlot_ = 0;                        // where the caller's result pointer is kept
