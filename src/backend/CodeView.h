@@ -2,7 +2,7 @@
 
 // **CodeView, the debug information Microsoft's tools read**, written as assembly
 // text for clang's COFF assembler on x86_64-windows (-masm=gnu -g). link.exe /DEBUG
-// makes a PDB of it, and cdb, WinDbg and RIDE's Debug tab read that.
+// makes a PDB of it, and cdb, WinDbg and the IDE's debugger read that.
 
 // It is Dwarf.cpp's counterpart and is fed the same DwarfFunction, DwarfGlobal,
 // Local and Type information. Two sections: `.debug$S` holds the symbols and the
@@ -24,7 +24,7 @@
 // records go in a `.debug$S` associative with its COMDAT, as clang writes them.
 
 // Measured against cl /Zi in cdb (M10's `m10.py oracle`); the design and the
-// hand-written probe it grew from are RIDE's docs/M10-ANALYSIS.md and docs/m10-probe.
+// hand-written probe it grew from are M10's docs/M10-ANALYSIS.md and docs/m10-probe.
 
 #include "Dwarf.h"
 

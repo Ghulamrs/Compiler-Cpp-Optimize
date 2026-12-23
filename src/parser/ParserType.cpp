@@ -236,7 +236,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
     }
     // A class in a namespace: the manglers want the name without the
     // namespaces, and there is no enclosing type to point at - a namespace is
-    // not a Type, which is the whole reason its scopes ride in the tag.
+    // not a Type, which is the whole reason its scopes travel in the tag.
     if (inNamespace) { type->setLocalName(local); type->setInNamespace(); }
     if (within != nullptr && !introduced && !local.empty()) {
         type->setLocalName(local);

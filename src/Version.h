@@ -973,7 +973,24 @@
 // free list had its high half erased first and its low half by the place it had had: with the high half ahead of it
 // the name after the low half went in its stead, and at the list's end cpp11 stopped (erasePair; in 2.10 as well).
 // conformance m211/pipe/pp01, on Windows and the C6747.
-#define CXX1_VERSION      "2.11"
+// 2.12 (2026-12-23, from GRIDE1 at its c26dc5d, where they were made on 2.10; merged over 2.11 by Fable 5.2): #pragma
+// CODE_SECTION("sect") is the function the next declaration names, as TI's cl6x reads it - a prototype's wherever its
+// body is, a member's declared in its class, every specialization of a template - and never a lambda or a local class
+// inside it; it was the next function defined, and inside a class an error. A function's first section stands and a
+// second is said; a pragma inside a function, or before what declares no function, is said and places nothing (cl6x
+// refuses the first in C++, and the C form CODE_SECTION(f, "sect") there, which cpp11 still takes). A diagnostic shows
+// the pragma as it was written. tests\code-section, a check of the gate; its placements are cl6x 8.2.2's, 8.3.13's and
+// 8.5.0's, which add the function's own name to the section of a template's or an inline member's code. On the C6747
+// at -O1 and above the register save area is sized again once the body is written: a push kept in a callee-saved
+// register the plan had not counted put one more pair than the frame had room for over the end of the locals
+// (m210/codegen/cg02; in 2.11 as well). A member template's specialization is a candidate for the call that deduced it
+// and no other ([temp.over]/1): string(3u, 4u) made string(1 + k % 5, 'k') ambiguous, and a call slot built from an
+// rvalue took the constructor an earlier call had deduced for an lvalue, and copied (m210/overload/an01; in 2.11 as
+// well). And the scheduler does not give a value's first register another name past a branch whose target reads it:
+// `a && b && a` returned the first test's result from its first exit (m210/codegen/cg01 and c90's audit\tested_again.c;
+// wrong in 2.10 and c90 1.30, not met by 2.11's schedules, where the guard costs basic_streambuf's xsgetn and xsputn
+// one instruction each). kernels.c and library.cpp are compiled to the code 2.11 wrote, on both targets.
+#define CXX1_VERSION      "2.12"
 #define CXX1_SEAL_DATE    "22-12-2026"
 #define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 

@@ -281,11 +281,11 @@ void Driver::usage(char *file) {
         "       -rts= picks the tms6747 run-time library: a directory holding\n"
         "         RTS6x's rts6x.lib (or the .lib itself), or 'ti' for TI's\n"
         "         rts6740. Unsaid: RTS6x from RTS6X or lib/tms6747\n"
-        "         beside this program - as RIDE links - unless CPP11_TI or\n"
+        "         beside this program - as GRIDE links - unless CPP11_TI or\n"
         "         CPP11_TILIB names TI's; TI's otherwise; the link says which\n"
         "       -masm picks the assembly syntax for x86_64-windows: 'masm' is\n"
         "         the default where this project's masm.exe is beside this\n"
-        "         program (RIDE's bin), assembled by it and linked by the\n"
+        "         program (GRIDE's bin), assembled by it and linked by the\n"
         "         link.exe beside it (CPP11_AS, CPP11_LD name others), COMDAT\n"
         "         and all; 'gnu' is assembled by clang, the default elsewhere\n"
         "         and for -g where clang is found; 'ml64' is the MASM syntax\n"
@@ -597,7 +597,7 @@ static std::string buildStamp() {
 }
 
 // Only where the tool was asked for by name, as Visual Studio's ml64 and link are: a tool named by
-// its path - RIDE's own masm and link - was found and ran, and its messages above are the answer.
+// its path - the project's own masm and link - was found and ran, and its messages above are the answer.
 static void noteWindowsToolchain(const std::string &command) {
     if (!hostIsWindows()) return;
     if (programOf(command).find_first_of("/\\") != std::string::npos) return;
@@ -719,7 +719,7 @@ static bool distinctOutputs(const char *program, const std::vector<std::string> 
     return true;
 }
 
-// A file beside this program - RIDE lays asm6x.exe beside cpp11.exe - or
+// A file beside this program - GRIDE lays asm6x.exe beside cpp11.exe - or
 // nothing, when argv[0] was a bare name found on PATH.
 static std::string besideProgram(const std::string &program, const char *leaf) {
     std::size_t slash = program.find_last_of("/\\");
@@ -729,7 +729,7 @@ static std::string besideProgram(const std::string &program, const char *leaf) {
     return probe.good() ? path : std::string();
 }
 
-// **The project's own masm and LINK, beside this program** - RIDE lays them beside cpp11.exe - for
+// **The project's own masm and LINK, beside this program** - GRIDE lays them beside cpp11.exe - for
 // the MASM spelling, unless CPP11_AS or CPP11_LD names another; else the names, on PATH.
 std::string Driver::masmAssembler() const {
     const char *env = std::getenv(program::env("AS").c_str());
@@ -932,7 +932,7 @@ bool Driver::assembleObjects() {
 
 // The linker command file lnk6x needs: one flat memory for the C6747 and
 // every section the compilers and TI's runtime write placed in it - the same
-// file RIDE and VM6747's tests link with. **An 8 MB stack, as the other three targets give**: 16 KB
+// file VM6747's tests link with. **An 8 MB stack, as the other three targets give**: 16 KB
 // put a 100,000-deep recursion into the sections below it (op11 of the suite).
 static const char *const kTiLinkCommands =
     "--rom_model\n"
@@ -1001,7 +1001,7 @@ bool Driver::linkTi() {
     const char *ti = std::getenv(program::env("TI").c_str());
     const char *tilib = std::getenv(program::env("TILIB").c_str());
     const bool tiNamed = (ti != nullptr && ti[0] != '\0') || (tilib != nullptr && tilib[0] != '\0');
-    // **RTS6x, the project's own runtime, as RIDE links it** (review D9): -rts= names it or asks for TI's;
+    // **RTS6x, the project's own runtime, as the IDE links it** (review D9): -rts= names it or asks for TI's;
     // else RTS6X, or lib/tms6747 beside this program (lib/rts6x-tms6747 in an earlier installation), unless CPP11_TI
     // or CPP11_TILIB names TI's.
     std::string ours, rts;

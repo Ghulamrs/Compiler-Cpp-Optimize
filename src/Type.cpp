@@ -136,7 +136,7 @@ std::string Type::describe() const {
 }
 
 // A specialization's tag is the parser's key, `Box<int>`, its namespace apart
-// (templateNamespace); a namespace or enclosing classes ride in the tag; the
+// (templateNamespace); a namespace or enclosing classes travel in the tag; the
 // key writes `Box<struct Tally>`, cl's display name `Box<Tally>`.
 std::string Type::displayTag() const {
     if (!cls().displayTag_.empty()) return displaySpelling(cls().displayTag_);

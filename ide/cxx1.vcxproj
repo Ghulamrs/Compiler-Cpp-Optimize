@@ -29,7 +29,7 @@
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
   <!-- **The output follows the solution that builds it.** Its own, ide\cxx1.sln (or
-       none), keeps build\<config>\; any other - RIDE.sln - puts cpp11.exe beside the rest of
+       none), keeps build\<config>\; any other - GRIDE3.sln - puts cpp11.exe beside the rest of
        that solution's programs, which is where the editor looks. The objects stay here. -->
   <PropertyGroup>
     <OutDir Condition="'$(SolutionName)'=='cxx1' Or '$(SolutionDir)'=='' Or '$(SolutionDir)'=='*Undefined*'">$(ProjectDir)build\$(Configuration)\</OutDir>
