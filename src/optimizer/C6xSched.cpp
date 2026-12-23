@@ -47,7 +47,7 @@ int delaySlots(const std::string &m) {
     if (m == "ADDDP" || m == "SUBDP") return 6;
     if (m == "INTDP" || m == "INTDPU") return 4;
     if (startsWith(m, "CMP") && (endsWith(m, "DP") || endsWith(m, "SP"))) return 1;
-    if (m == "SPDP") return 1;
+    if (m == "SPDP" || m == "ABSDP") return 1;
     if (m == "MPYSP" || m == "ADDSP" || m == "SUBSP") return 3;
     if (m == "INTSP" || m == "INTSPU" || m == "SPTRUNC" || m == "DPTRUNC" || m == "SPINT" || m == "DPINT" || m == "DPSP") return 3;
     if (startsWith(m, "MPY")) return 3;
@@ -354,7 +354,7 @@ void computeLiveness(std::vector<Line> &v) {
             std::uint64_t r = maskOf(reads), w = maskOf(writes);
             if (isBranch(l.mnem)) {
                 if (isCall(l, labels)) { r |= callReads(); w = callWrites(); if (l.mnem == "CALLP") { r &= ~bitOf("B3"); w |= bitOf("B3"); } }
-                else if (isReturn(l, labels)) { exits[b] = true; fall = false; }
+                else if (isReturn(l, labels)) { exits[b] = true; if (l.pred.empty()) fall = false; }      // `[P] B B3` goes on where P is not set
                 else if (labels.count(l.ops[0])) { succ[b].push_back(blockOfLabel[l.ops[0]]); if (l.pred.empty()) fall = false; }
                 else { unknown[b] = true; if (l.pred.empty()) fall = false; }
             }
@@ -764,6 +764,10 @@ bool forwardPairMoves(std::vector<Line> &v) {
         if (!a.instr || a.mnem != "MV" || a.ops.size() != 2 || !a.pred.empty() || !sideOf(a.ops[0]) || !sideOf(a.ops[1])) continue;
         const std::string S = a.ops[0], L = a.ops[1], T = partner(S), H = partner(L);
         if (S == "A15" || S == "B15" || L == "A15" || L == "B15" || T == "A15" || T == "B15" || sideOf(S) != sideOf(T)) continue;
+        // The halves keep their places: `MV S, L` with S the odd register of its pair and L the even one of its own
+        // would be read as T:S with the two words changed about - a zero held in A19 copied to a pair's low word and
+        // the high word from A18 came out as `ADDDP A19:A18` for A17:A16 (the random check's seed 179, cpp11 at -O1).
+        if ((std::atoi(S.c_str() + 1) ^ std::atoi(L.c_str() + 1)) & 1) continue;
         std::vector<std::string> four; four.push_back(S); four.push_back(T); four.push_back(L); four.push_back(H);
         std::size_t j = i + 1;
         for (; j < v.size() && !blockEnd(v[j]); j++) {
@@ -919,7 +923,7 @@ void dropUnnamedLabels(std::vector<Line> &v) {
 // **A short arm is predicated instead of branched over**: `[P] B L; i1..ik; B M; L:` with k at most four
 // plain instructions none of which writes P or a stack pointer becomes `[!P] i1..ik; [!P] B M; L:` - the
 // arm skipped by its predicate where the branch skipped it, and the branch that skipped it gone; k may be 0.
-bool predicateArms(std::vector<Line> &v) {
+bool predicateArms(std::vector<Line> &v, bool pipelining) {
     std::set<std::string> labels;
     for (std::size_t i = 0; i < v.size(); i++) if (isLabel(v[i])) labels.insert(labelName(v[i]));
     bool changed = false;
@@ -937,7 +941,32 @@ bool predicateArms(std::vector<Line> &v) {
             readsAndWrites(l, reads, writes);
             if (has(writes, P) || has(reads, "B15") || has(writes, "B15") || has(writes, "A15")) ok = false;
         }
+        // An arm with nothing after it (c90 1.31): `[P] B L; i1..ik; L:` is `[!P] i1..ik` - `a < b ? a : b` came to
+        // this once its other arm was predicated, and kept a branch and its five slots for one move.
+        if (ok && j > i + 1 && j < v.size() && isLabel(v[j]) && !skipped("arms1")) {
+            bool here = false;
+            for (std::size_t m = j; m < v.size() && isLabel(v[m]); m++) if (labelName(v[m]) == b.ops[0]) here = true;
+            if (here) {
+                for (std::size_t k = i + 1; k < j; k++) v[k] = rebuilt(v[k].mnem, v[k].ops, sense);
+                v.erase(v.begin() + static_cast<long>(i));
+                i--;
+                changed = true;
+                continue;
+            }
+        }
         if (!ok || j >= v.size() || !v[j].instr || v[j].mnem != "B" || !v[j].pred.empty() || !labels.count(v[j].ops[0])) continue;
+        // Not a counted loop's own branch back, where loops are pipelined (c90 1.31): `L: test; [P] B end; body; B L;
+        // end:` with a body of four lines and a test that loads nothing is a loop - a sieve's inner one, once its store
+        // took one line - which is turned round and pipelined, where every line of it under the predicate was six cycles
+        // a turn and no loop the pipeliner knows. One whose test reads memory (`while (a[i] < p) i++`) is not pipelined,
+        // and is a cycle shorter under the predicate: as before.
+        bool counted = false;
+        for (std::size_t k = 0; k < i && pipelining && !counted; k++) {
+            if (!isLabel(v[k]) || labelName(v[k]) != v[j].ops[0]) continue;
+            counted = true;
+            for (std::size_t q = k + 1; q < i && counted; q++) if (!v[q].instr || isBranch(v[q].mnem) || isLoad(v[q].mnem)) counted = false;
+        }
+        if (counted) continue;
         std::size_t m = j + 1;
         bool target = false;
         for (; m < v.size() && isLabel(v[m]); m++) if (labelName(v[m]) == b.ops[0]) target = true;
@@ -948,6 +977,446 @@ bool predicateArms(std::vector<Line> &v) {
         changed = true;
     }
     return changed;
+}
+
+// **A switch's short arms are predicated instead of branched to** (c90 1.31): a chain of tests of one register against
+// constants that differ - `[MVK c, T]; CMPEQ T, X, P; [P] B Lk`, one after another, then `B E` or the label E - whose
+// arms are at most three plain instructions that end at E takes each arm in place of its branch, under P. No two
+// tests can hold, so after an arm the tests left are false and the chain ends at E as the arm did; T and P, which the
+// tests left then write, must be dead at E, and an arm writes neither them nor X. Only the chain's last arms: one whose
+// branch is kept would pay every test after it. A vowel count's six tests were 48 cycles and its arm two branches;
+// they are seven cycles and no branch.
+bool predicateCaseArms(std::vector<Line> &v) {
+    bool changed = false;
+    for (int pass = 0; pass < 64; pass++) {
+        computeLiveness(v);
+        std::map<std::string, std::size_t> at;
+        for (std::size_t i = 0; i < v.size(); i++) if (isLabel(v[i])) at[labelName(v[i])] = i;
+        auto posOf = [&](std::size_t k) { while (k < v.size() && isLabel(v[k])) k++; return k; };
+        bool did = false;
+        for (std::size_t i = 0; i < v.size() && !did; i++) {
+            struct Test { std::size_t branch; long c; std::string T; std::vector<Line> arm; bool ok; };
+            std::vector<Test> tests;
+            std::string X, P;
+            std::size_t j = i;
+            for (;;) {
+                std::size_t k = j;
+                long c = 0;
+                std::string T;
+                if (k < v.size() && v[k].instr && !v[k].verbatim && v[k].mnem == "MVK" && v[k].pred.empty() && v[k].ops.size() == 2 && isNumber(v[k].ops[0]) && sideOf(v[k].ops[1])) {
+                    T = v[k].ops[1]; c = std::atol(v[k].ops[0].c_str()); k++;
+                }
+                if (k + 1 >= v.size()) break;
+                const Line &cmp = v[k], &br = v[k + 1];
+                if (!cmp.instr || cmp.verbatim || cmp.mnem != "CMPEQ" || !cmp.pred.empty() || cmp.ops.size() != 3) break;
+                std::string x;
+                if (!T.empty()) { if (cmp.ops[0] == T) x = cmp.ops[1]; else if (cmp.ops[1] == T) x = cmp.ops[0]; else break; }
+                else { if (!isNumber(cmp.ops[0])) break; c = std::atol(cmp.ops[0].c_str()); x = cmp.ops[1]; }
+                const std::string &p = cmp.ops[2];
+                if (!sideOf(x) || !sideOf(p) || x == p || x == T || p == T) break;
+                if (!br.instr || br.verbatim || br.mnem != "B" || br.pred != p || br.ops.size() != 1 || !at.count(br.ops[0])) break;
+                if (tests.empty()) { X = x; P = p; } else if (x != X || p != P) break;
+                bool distinct = true;
+                for (std::size_t q = 0; q < tests.size(); q++) if (tests[q].c == c || tests[q].T == X || tests[q].T == P) distinct = false;
+                if (!distinct) break;
+                Test t; t.branch = k + 1; t.c = c; t.T = T; t.ok = false;
+                tests.push_back(t);
+                j = k + 2;
+                // Seventeen is refused below, and so is every chain longer: reading on was the square of a long
+                // switch's tests from each of them (16384 case labels at -O1: two seconds became minutes).
+                if (tests.size() > 16) break;
+            }
+            if (tests.size() < 2 || tests.size() > 16 || j >= v.size()) continue;
+            std::size_t endPos = 0;
+            if (v[j].instr && !v[j].verbatim && v[j].mnem == "B" && v[j].pred.empty() && v[j].ops.size() == 1 && at.count(v[j].ops[0])) endPos = posOf(at[v[j].ops[0]]);
+            else if (isLabel(v[j])) endPos = posOf(j);
+            else continue;
+            if (endPos == 0 || !isLabel(v[endPos - 1])) continue;
+            std::uint64_t scratch = bitOf(P);
+            for (std::size_t q = 0; q < tests.size(); q++) if (!tests[q].T.empty()) scratch |= bitOf(tests[q].T);
+            if (v[endPos - 1].liveIn & scratch) continue;
+            for (std::size_t q = 0; q < tests.size(); q++) {
+                Test &t = tests[q];
+                std::size_t s = posOf(at[v[t.branch].ops[0]]);
+                bool ok = true, ended = false;
+                for (; s < v.size() && ok && !ended; s++) {
+                    const Line &l = v[s];
+                    if (s == endPos) { ended = true; break; }
+                    if (isLabel(l)) { ended = posOf(s) == endPos; ok = ended; break; }
+                    if (!l.instr || l.verbatim) { ok = false; break; }
+                    if (l.mnem == "B") { ended = l.pred.empty() && l.ops.size() == 1 && at.count(l.ops[0]) && posOf(at[l.ops[0]]) == endPos; ok = ended; break; }
+                    if (isBranch(l.mnem) || !l.pred.empty() || t.arm.size() == 3 || volatileAccess(l) || (!isLoad(l.mnem) && !isStore(l.mnem) && unitsFor(l) == 0)) { ok = false; break; }
+                    std::vector<std::string> reads, writes;
+                    readsAndWrites(l, reads, writes);
+                    if ((maskOf(writes) & (scratch | bitOf(X))) || has(reads, "B15") || has(writes, "B15") || has(writes, "A15")) { ok = false; break; }
+                    t.arm.push_back(l);
+                }
+                t.ok = ok && ended;
+            }
+            std::size_t from = tests.size();
+            while (from > 0 && tests[from - 1].ok) from--;
+            if (from == tests.size()) continue;
+            std::vector<Line> out;
+            std::size_t q = from;
+            for (std::size_t k = 0; k < v.size(); k++) {
+                if (q < tests.size() && k == tests[q].branch) {
+                    for (std::size_t a = 0; a < tests[q].arm.size(); a++) out.push_back(rebuilt(tests[q].arm[a].mnem, tests[q].arm[a].ops, P));
+                    q++;
+                    continue;
+                }
+                out.push_back(v[k]);
+            }
+            v.swap(out);
+            did = changed = true;
+        }
+        if (!did) break;
+    }
+    return changed;
+}
+
+// **A chain of tests is one branch a cycle** (c90 1.31): the same chain - `[MVK c, T]; CMPEQ T, X, P; [P] B Lk` over
+// constants that differ - whose arms are not short enough to predicate was eight cycles a test, each branch waiting
+// out its five delay slots before the next test began. A branch may stand in the delay slots of another, and no two
+// of these can be taken: so the tests go one a cycle, each branch the cycle after its compare, and the five slots
+// are paid once, after the last. What runs in the slots of a branch that is taken is the tests after it, which write
+// T and P alone: both must be dead at every arm. Where the chain ends in `B D` and a predicate register S is dead at
+// every arm and at D, S sums the compares and `[!S] B D` follows the last branch at once. The text is written as
+// its packets, which the scheduler passes through. A bytecode loop's fourth case was 28 cycles from its load; it is 10.
+void overlapTests(std::vector<Line> &v) {
+    computeLiveness(v);
+    std::map<std::string, std::size_t> at;
+    std::set<std::string> labels;
+    for (std::size_t i = 0; i < v.size(); i++) if (isLabel(v[i])) { at[labelName(v[i])] = i; labels.insert(labelName(v[i])); }
+    std::vector<Line> out;
+    bool changed = false;
+    for (std::size_t i = 0; i < v.size(); i++) {
+        struct Test { std::size_t mvk, cmp, branch; long c; std::string T; };
+        std::vector<Test> tests;
+        std::string X, P;
+        std::size_t j = i;
+        for (;;) {
+            std::size_t k = j;
+            Test t;
+            t.mvk = v.size(); t.c = 0;
+            if (k < v.size() && v[k].instr && !v[k].verbatim && v[k].mnem == "MVK" && v[k].pred.empty() && v[k].ops.size() == 2 && isNumber(v[k].ops[0]) && sideOf(v[k].ops[1])) {
+                t.T = v[k].ops[1]; t.c = std::atol(v[k].ops[0].c_str()); t.mvk = k; k++;
+            }
+            if (k + 1 >= v.size()) break;
+            const Line &cmp = v[k], &br = v[k + 1];
+            if (!cmp.instr || cmp.verbatim || cmp.mnem != "CMPEQ" || !cmp.pred.empty() || cmp.ops.size() != 3) break;
+            std::string x;
+            if (!t.T.empty()) { if (cmp.ops[0] == t.T) x = cmp.ops[1]; else if (cmp.ops[1] == t.T) x = cmp.ops[0]; else break; }
+            else { if (!isNumber(cmp.ops[0])) break; t.c = std::atol(cmp.ops[0].c_str()); x = cmp.ops[1]; }
+            const std::string &p = cmp.ops[2];
+            if (!sideOf(x) || !sideOf(p) || x == p || x == t.T || p == t.T) break;
+            if (!br.instr || br.verbatim || br.mnem != "B" || br.pred != p || br.ops.size() != 1 || !at.count(br.ops[0])) break;
+            if (tests.empty()) { X = x; P = p; } else if (x != X || p != P) break;
+            bool distinct = t.T != X && t.T != P;
+            for (std::size_t q = 0; q < tests.size(); q++) if (tests[q].c == t.c || tests[q].T == x || tests[q].T == p) distinct = false;
+            if (!distinct) break;
+            t.cmp = k; t.branch = k + 1;
+            tests.push_back(t);
+            j = k + 2;
+        }
+        const std::size_t N = tests.size();
+        bool ok = N >= 2;
+        std::uint64_t scratch = ok ? bitOf(P) : 0;
+        for (std::size_t q = 0; q < N; q++) if (!tests[q].T.empty()) scratch |= bitOf(tests[q].T);
+        for (std::size_t q = 0; q < N && ok; q++) if (v[at[v[tests[q].branch].ops[0]]].liveIn & scratch) ok = false;
+        if (!ok) { out.push_back(v[i]); continue; }
+        // The sum: a predicate register dead at every way out.
+        std::string S, D;
+        if (j < v.size() && v[j].instr && !v[j].verbatim && v[j].mnem == "B" && v[j].pred.empty() && v[j].ops.size() == 1 && at.count(v[j].ops[0])) {
+            D = v[j].ops[0];
+            static const char *const candidates[] = { "A2", "A1", "A0", "B0", "B1", "B2" };
+            for (std::size_t c = 0; c < 6 && S.empty(); c++) {
+                const std::string r = candidates[c];
+                if (r == X || (scratch & bitOf(r)) || (v[at[D]].liveIn & bitOf(r))) continue;
+                bool dead = true;
+                for (std::size_t q = 0; q < N && dead; q++) if (v[at[v[tests[q].branch].ops[0]]].liveIn & bitOf(r)) dead = false;
+                if (dead) S = r;
+            }
+        }
+        std::vector<std::vector<Line> > cycles(N + 1 + (S.empty() ? 0 : 1));
+        for (std::size_t q = 0; q < N; q++) {
+            if (q >= 1 && tests[q].mvk < v.size()) cycles[q - 1].push_back(v[tests[q].mvk]);
+            cycles[q].push_back(v[tests[q].cmp]);
+            cycles[q + 1].push_back(v[tests[q].branch]);
+            if (!S.empty()) cycles[q + 1].push_back(q == 0 ? make("MV", P, S) : make("ADD", P, S, S));
+        }
+        if (!S.empty()) cycles[N + 1].push_back(rebuilt("B", std::vector<std::string>(1, D), "!" + S));
+        for (std::size_t c = 0; c < cycles.size() && ok; c++) {
+            Packet packet;
+            std::vector<Node> nodes;
+            nodes.reserve(cycles[c].size());
+            for (std::size_t k = 0; k < cycles[c].size() && ok; k++) {
+                if (!legalForm(cycles[c][k])) { ok = false; break; }
+                nodes.push_back(makeNode(cycles[c][k], labels));
+                if (!fits(packet, nodes.back())) ok = false;
+                else add(packet, nodes.back());
+            }
+        }
+        if (!ok) { out.push_back(v[i]); continue; }
+        if (tests[0].mvk < v.size()) out.push_back(v[tests[0].mvk]);
+        for (std::size_t c = 0; c < cycles.size(); c++)
+            for (std::size_t k = 0; k < cycles[c].size(); k++) {
+                Line l; l.raw = (k ? "||" : "") + cycles[c][k].raw; l.verbatim = true;
+                // The label a branch goes to stays named: schedule() merges blocks across a label nothing names, and
+                // took `L.f.case13` and `L.f.default16` for such - the arm before ran into the arm's own lines
+                // (cpp11's random check, seeds 6, 8 and 12 at -O1 and -O2).
+                if (cycles[c][k].mnem == "B") l.ops = cycles[c][k].ops;
+                out.push_back(l);
+            }
+        { Line l; l.raw = "\tNOP\t5"; l.verbatim = true; out.push_back(l); }
+        i = j - (S.empty() ? 1 : 0);
+        changed = true;
+    }
+    if (changed) { v.swap(out); computeLiveness(v); }
+}
+
+// **The return address is read back before the return's block** (c90 1.31): a function with more than one way to its
+// epilogue has a label there, so `LDW *-A15(k), B3` opened a block of its own and `B B3` waited five cycles for it.
+// B3 holds nothing the function needs once it is saved - a call writes it afresh - so reading it back early is
+// harmless: the load goes to the end of each block that leads to the label, and lands in the branch's slots or
+// while that block's own work is done. Only where the save is in the function's first block, before every way there.
+void hoistReturnAddress(std::vector<Line> &v) {
+    for (std::size_t i = 0; i < v.size(); i++) {
+        if (!isLabel(v[i]) || !startsWith(labelName(v[i]), "L.return.")) continue;
+        const std::string name = labelName(v[i]);
+        std::size_t load = v.size();
+        for (std::size_t k = i + 1; k < v.size() && v[k].instr && !v[k].verbatim && !isBranch(v[k].mnem); k++)
+            if (v[k].mnem == "LDW" && v[k].pred.empty() && v[k].ops.size() == 2 && v[k].ops[1] == "B3" && startsWith(v[k].ops[0], "*-A15(")) { load = k; break; }
+        if (load == v.size()) return;
+        const Line reload = v[load];
+        std::size_t save = v.size();
+        for (std::size_t k = 0; k < i; k++) {
+            if (!v[k].instr || v[k].verbatim || isBranch(v[k].mnem)) break;
+            if (v[k].mnem == "STW" && v[k].pred.empty() && v[k].ops.size() == 2 && v[k].ops[0] == "B3" && v[k].ops[1] == reload.ops[0]) { save = k; break; }
+        }
+        if (save == v.size()) return;
+        // Every way to the label: the branches that name it, and the block above it where that falls in.
+        std::vector<std::size_t> before;
+        for (std::size_t k = 0; k < v.size(); k++) {
+            if (v[k].verbatim) return;
+            if (v[k].instr && v[k].mnem == "B" && v[k].ops.size() == 1 && v[k].ops[0] == name) { if (k < save) return; before.push_back(k); }
+        }
+        if (before.empty()) return;             // one way in: the scheduler has the load in that block already
+        const Line &above = v[i - 1];
+        if (!above.instr && !isLabel(above)) return;
+        if (!(above.instr && above.mnem == "B" && above.pred.empty())) before.push_back(i);
+        std::vector<Line> out;
+        for (std::size_t k = 0; k < v.size(); k++) {
+            if (k == load) continue;
+            if (std::find(before.begin(), before.end(), k) != before.end()) out.push_back(reload);
+            out.push_back(v[k]);
+        }
+        v.swap(out);
+        return;
+    }
+}
+
+// **A call whose arguments take cycles to make is a branch with them in its slots** (c90 1.31): CALLP carries
+// its five NOPs with it, so `LDW a; LDW b; MV; MV; CALLP f` was the loads, their four cycles, the moves, and then six
+// more. Written out again - `MVKL r, B3; MVKH r, B3; B f` with r the label after it - the branch goes as early as its
+// block allows and the arguments land in its delay slots, as the scheduler does for any branch. Two words more, so only
+// where the block before the call has two instructions or more to put there; a call with nothing before it stays CALLP.
+void unfoldCalls(std::vector<Line> &v) {
+    std::vector<Line> out;
+    std::size_t work = 0;                       // the instructions of the block so far
+    for (std::size_t i = 0; i < v.size(); i++) {
+        const Line &l = v[i];
+        if (l.instr && !l.verbatim && l.mnem == "CALLP" && l.pred.empty() && l.ops.size() == 2 && l.ops[1] == "B3" && !sideOf(l.ops[0]) &&
+            work >= 2 && i + 1 < v.size() && isLabel(v[i + 1]) && !v[i + 1].verbatim) {
+            const std::string r = labelName(v[i + 1]);
+            out.push_back(make("MVKL", r, "B3"));
+            out.push_back(make("MVKH", r, "B3"));
+            out.push_back(make("B", l.ops[0]));
+            work = 0;
+            continue;
+        }
+        if (l.instr && !l.verbatim && !isBranch(l.mnem)) work++; else work = 0;
+        out.push_back(l);
+    }
+    v.swap(out);
+}
+
+// **A way out before the frame is made** (c90 1.31): `if (n < 2) return n;` at the top of a function that goes on to
+// call made the frame, saved its registers, tested, branched to the epilogue and undid it all - 22 cycles of a
+// recursion's every leaf. Where the function's first block ends in `[P] B L.return` and what P and the result are made
+// from is register arithmetic on what the function was entered with, that arithmetic is done first, into registers
+// of its own (A16-A31, B16-B31: no argument, saved by no one), and `[P] B B3` returns at once; the block itself then
+// runs as it stood, less the branch and what was done under P. The rest of the block must be what the epilogue undoes
+// or what nobody sees - the frame's own stores, loads, register work - and the epilogue nothing but that undoing.
+bool returnEarly(std::vector<Line> &v) {
+    if (v.empty() || !v[0].instr || v[0].raw != "\tSTW\tA15, *B15") return false;
+    std::map<std::string, std::size_t> at;
+    for (std::size_t i = 0; i < v.size(); i++) if (isLabel(v[i])) at[labelName(v[i])] = i;
+    std::size_t b = 0;
+    for (; b < v.size(); b++) { if (!v[b].instr || v[b].verbatim) return false; if (isBranch(v[b].mnem)) break; }
+    if (b >= v.size()) return false;
+    const Line br = v[b];
+    if (br.mnem != "B" || br.pred.empty() || br.ops.size() != 1 || !startsWith(br.ops[0], "L.return.") || !at.count(br.ops[0])) return false;
+    const std::string P = br.pred[0] == '!' ? br.pred.substr(1) : br.pred;
+    {   // the epilogue: what was saved read back, the frame dropped, the return
+        bool ended = false;
+        for (std::size_t k = at[br.ops[0]] + 1; k < v.size() && !ended; k++) {
+            const Line &l = v[k];
+            if (isLabel(l)) continue;
+            if (!l.instr || l.verbatim || !l.pred.empty()) return false;
+            if (l.mnem == "B") { if (l.ops.size() != 1 || l.ops[0] != "B3") return false; ended = true; }
+            else if (l.mnem == "LDW" && l.ops.size() == 2 && (startsWith(l.ops[0], "*-A15(") || l.ops[0] == "*A15")) continue;
+            else if (l.mnem == "MV" && l.ops.size() == 2 && l.ops[1] == "B3" && sideOf(l.ops[0])) continue;      // the return address from the register that kept it
+            else if (l.raw != "\tMV\tA15, B15") return false;
+        }
+        if (!ended) return false;
+    }
+    // What the way out needs, back from the branch: P and the result, and what makes them.
+    std::uint64_t needed = bitOf(P) | exitResult;
+    const std::uint64_t frame = bitOf("A15") | bitOf("B15");
+    std::vector<bool> in(b, false);
+    bool pWritten = false;
+    for (std::size_t k = b; k-- > 0;) {
+        const Line &l = v[k];
+        std::vector<std::string> reads, writes;
+        readsAndWrites(l, reads, writes);
+        const std::uint64_t rm = maskOf(reads), wm = maskOf(writes);
+        if (!(wm & needed)) {
+            if (isStore(l.mnem)) { if (l.ops.size() != 2 || (l.ops[1] != "*B15" && l.ops[1].find("A15") == std::string::npos)) return false; }
+            else if (isLoad(l.mnem)) { if (volatileAccess(l)) return false; }
+            else if (unitsFor(l) == 0 || l.mnem == "MVC") return false;
+            continue;
+        }
+        if (isLoad(l.mnem) || isStore(l.mnem) || l.mnem == "MVKH" || l.mnem == "MVKL" || l.mnem == "ADDK" || l.mnem == "MVC" || unitsFor(l) == 0) return false;
+        for (std::size_t o = 0; o < l.ops.size(); o++) if (l.ops[o].find(':') != std::string::npos || l.ops[o][0] == '*') return false;
+        if (((rm | wm) & frame) || writes.size() != 1 || writes[0] != l.ops.back()) return false;
+        if (l.pred.empty()) { if (wm & bitOf(P)) pWritten = true; }
+        else if (l.pred != br.pred || pWritten || (wm & bitOf(P))) return false;
+        in[k] = true;
+        needed = (needed & ~wm) | rm | (l.pred.empty() ? 0 : bitOf(P));
+    }
+    if (!pWritten || (needed & frame)) return false;
+    // The same arithmetic first, what it writes without the predicate renamed.
+    std::set<std::string> named, taken;
+    for (std::size_t k = 0; k <= b; k++) { std::vector<std::string> regs; registersIn(v[k].raw, regs); named.insert(regs.begin(), regs.end()); }
+    auto scratch = [&](char side) {
+        for (int k = 31; k >= 16; k--) {
+            const std::string r = std::string(1, side) + std::to_string(k);
+            if (!named.count(r) && taken.insert(r).second) return r;
+        }
+        return std::string();
+    };
+    auto predicate = [](const std::string &r) { return r == "A0" || r == "A1" || r == "A2" || r == "B0" || r == "B1" || r == "B2"; };
+    std::map<std::string, std::string> now;       // a register the block writes -> where the early copy has it
+    std::vector<Line> early;
+    for (std::size_t k = 0; k < b; k++) {
+        if (!in[k]) continue;
+        std::vector<std::string> ops = v[k].ops;
+        const std::size_t d = ops.size() - 1;
+        for (std::size_t o = 0; o < d; o++)
+            for (std::map<std::string, std::string>::const_iterator it = now.begin(); it != now.end(); ++it) {
+                const std::string to = renamed(ops[o], it->first, it->second);
+                if (to != ops[o]) { ops[o] = to; break; }
+            }
+        const std::string W = ops[d];
+        if (!sideOf(W)) return false;
+        if (v[k].pred.empty()) {
+            if (predicate(W)) now.erase(W);
+            else { const std::string T = scratch(W[0]); if (T.empty()) return false; now[W] = T; ops[d] = T; }
+        } else {
+            const int n = std::atoi(W.c_str() + 1);
+            if ((n >= 10 && n <= 15) || W == "B3") return false;
+            now.erase(W);
+        }
+        Line l = rebuilt(v[k].mnem, ops, v[k].pred);
+        if (!legalForm(l)) return false;
+        early.push_back(l);
+    }
+    static const char *const results[] = { "A4", "A5" };
+    for (std::size_t r = 0; r < 2; r++)
+        if ((exitResult & bitOf(results[r])) && now.count(results[r])) {
+            std::vector<std::string> ops;
+            ops.push_back(now[results[r]]); ops.push_back(results[r]);
+            early.push_back(rebuilt("MV", ops, br.pred));
+        }
+    // A copy made only to be read is read through: `MV A4, T; CMPGT 2, T, A1; [A1] MV T, A4` is the compare.
+    for (std::size_t i = 0; i < early.size(); i++) {
+        const Line c = early[i];
+        if (c.mnem != "MV" || !c.pred.empty() || c.ops.size() != 2 || !taken.count(c.ops[1]) || sideOf(c.ops[0]) != sideOf(c.ops[1])) continue;
+        bool left = false, intact = true;
+        for (std::size_t j = i + 1; j < early.size(); j++) {
+            std::vector<std::string> reads, writes;
+            readsAndWrites(early[j], reads, writes);
+            if (has(reads, c.ops[1])) {
+                if (!intact) { left = true; continue; }
+                std::vector<std::string> ops = early[j].ops;
+                for (std::size_t o = 0; o + 1 < ops.size(); o++) ops[o] = renamed(ops[o], c.ops[1], c.ops[0]);
+                Line l = rebuilt(early[j].mnem, ops, early[j].pred);
+                if (legalForm(l)) early[j] = l; else left = true;
+            }
+            if (has(writes, c.ops[0])) intact = false;
+        }
+        if (!left) { early.erase(early.begin() + static_cast<long>(i)); i--; }
+    }
+    std::vector<Line> out;
+    for (std::size_t i = 0; i < early.size(); i++) {
+        if (early[i].mnem == "MV" && early[i].ops.size() == 2 && early[i].ops[0] == early[i].ops[1]) continue;
+        out.push_back(early[i]);
+    }
+    std::vector<std::string> to(1, "B3");
+    out.push_back(rebuilt("B", to, br.pred));
+    for (std::size_t k = 0; k < v.size(); k++) {
+        if (k == b || (k < b && in[k] && !v[k].pred.empty())) continue;
+        if (k < b && !in[k] && v[k].mnem == "LDW" && v[k].ops.size() == 2 && v[k].ops[1] == "B3") continue;     // the return address read back for the branch that went
+        out.push_back(v[k]);
+    }
+    v.swap(out);
+    return true;
+}
+
+// A label of the backends' own flow, by its last part: cpp11's `.case7`, c90's `.case1_0` and `.default1_3`, and the
+// kinds passThrough knows. Not a landing pad (`.pad63`: the exception table names it, and that is not in this text),
+// not a call's return label, not a function's.
+bool flowLabel(const std::string &name) {
+    static const char *const kinds[] = { "begin", "step", "end", "else", "shortcut", "wide", "widend", "noresult", "case", "default", "inline" };
+    std::size_t dot = name.rfind('.');
+    if (dot == std::string::npos) return false;
+    std::string kind = name.substr(dot + 1);
+    std::size_t d = kind.find_last_not_of("0123456789");
+    if (d == std::string::npos || d + 1 >= kind.size()) return false;      // no number at its end
+    kind.erase(d + 1);
+    if (kind[kind.size() - 1] == '_') {
+        kind.erase(kind.size() - 1);
+        d = kind.find_last_not_of("0123456789");
+        if (d == std::string::npos || d + 1 >= kind.size()) return false;
+        kind.erase(d + 1);
+    }
+    for (std::size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) if (kind == kinds[i]) return true;
+    return false;
+}
+
+// The arms left behind: a label of the backend's own flow that nothing names any longer, standing after an unconditional
+// jump (or after such a label), is reached by nothing - it goes, and tidyJumps takes the instructions after the jump.
+void dropDeadLabels(std::vector<Line> &v) {
+    std::set<std::string> labels, named;
+    std::string directives;
+    for (std::size_t i = 0; i < v.size(); i++) {
+        if (isLabel(v[i])) labels.insert(labelName(v[i]));
+        else if (v[i].instr) for (std::size_t o = 0; o < v[i].ops.size(); o++) named.insert(v[i].ops[o]);
+        else directives += v[i].raw + "\n";
+    }
+    std::vector<Line> out;
+    bool dead = false;
+    for (std::size_t i = 0; i < v.size(); i++) {
+        const Line &l = v[i];
+        if (isLabel(l)) {
+            const std::string name = labelName(l);
+            if (dead && !l.verbatim && startsWith(name, "L.") && flowLabel(name) && !named.count(name) && directives.find(name) == std::string::npos) continue;
+            dead = false;
+        } else if (l.instr) dead = dead || (l.mnem == "B" && l.pred.empty() && !l.verbatim && !isCall(l, labels));   // what follows it is not reached either
+        else dead = false;
+        out.push_back(l);
+    }
+    v.swap(out);
 }
 
 // **A value already in a register is not made again**: within a straight run - a block and those it falls into
@@ -1562,6 +2031,49 @@ void inductionPointers(std::vector<Line> &v) {
             const Line &m = v[body[b]];
             if (!m.pred.empty() || m.ops.size() != 2 || (!isLoad(m.mnem) && !isStore(m.mnem)) || volatileAccess(m)) continue;
             const std::string &addr = isStore(m.mnem) ? m.ops[1] : m.ops[0];
+            // **`*+base[iv]`, the counter itself the index** (c90 1.31, whose backend writes `p[i]` so): the base never
+            // written in the loop. A pointer of its own, made before the loop and stepped by the access - on the side
+            // whose .D unit the loop uses less, where the base and the counter held every such access on one side and
+            // two loads a turn took two cycles.
+            if (addr.size() > 5 && addr.compare(0, 2, "*+") == 0 && addr.back() == ']' && addr.find('[') != std::string::npos && !skipped("indexed")) {
+                const std::string ib = addr.substr(2, addr.find('[') - 2), ix = addr.substr(addr.find('[') + 1, addr.size() - addr.find('[') - 2);
+                std::vector<std::string> data;
+                registersIn(m.ops[isStore(m.mnem) ? 0 : 1], data);
+                if (ix != iv || !sideOf(ib) || ib == iv || ib == "A15" || ib == "B15" || writers.count(ib) || has(data, ib) || has(data, iv)) continue;
+                const long size = accessSize(m.mnem);
+                const int k = size == 1 ? 0 : size == 2 ? 1 : size == 4 ? 2 : size == 8 ? 3 : -1;
+                if (k < 0) continue;
+                const bool afterStep = stepAt < b;
+                const char bSide = sideOf(ib), other = bSide == 'A' ? 'B' : 'A';
+                const char first = memSide[sideIndex(std::string(1, other) + "0")] < memSide[sideIndex(ib)] - 1 ? other : bSide;
+                std::string P;
+                std::vector<Line> made;
+                for (int attempt = 0; attempt < 2 && P.empty(); attempt++) {
+                    const char want = attempt == 0 ? first : (first == bSide ? other : bSide);
+                    std::size_t at = pool.size();
+                    for (std::size_t f = 0; f < pool.size() && at == pool.size(); f++) if (sideOf(pool[f]) == want) at = f;
+                    if (at == pool.size()) continue;
+                    const std::string cand = pool[at];
+                    made.clear();
+                    if (k > 0) { made.push_back(make("SHL", iv, std::to_string(k), cand)); made.push_back(make("ADD", ib, cand, cand)); }
+                    else made.push_back(make("ADD", ib, iv, cand));
+                    if (afterStep) made.push_back(make("ADD", std::to_string(size), cand, cand));
+                    bool legal = true;
+                    for (std::size_t e = 0; e < made.size(); e++) if (!legalForm(made[e])) legal = false;
+                    if (!legal) continue;
+                    P = cand;
+                    pool.erase(pool.begin() + static_cast<long>(at));
+                }
+                if (P.empty()) continue;
+                memSide[sideIndex(ib)]--;
+                memSide[sideIndex(P)]++;
+                entry.insert(entry.end(), made.begin(), made.end());
+                std::vector<std::string> ops = m.ops;
+                ops[isStore(m.mnem) ? 1 : 0] = "*" + P + "++(" + std::to_string(size) + ")";
+                if (std::getenv("CPP11_INDUCT")) std::fprintf(stderr, "induct%s -> P=%s size=%ld base=%s after=%d\n", m.raw.c_str(), P.c_str(), size, ib.c_str(), afterStep ? 1 : 0);
+                v[body[b]] = rebuilt(m.mnem, ops);
+                continue;
+            }
             if (addr.size() < 2 || addr[0] != '*' || !sideOf(addr.substr(1))) continue;
             const std::string T = addr.substr(1);
             std::vector<std::string> data;
@@ -2450,7 +2962,7 @@ unsigned unitsFor(const Line &l) {
     if (m == "MVKL" || m == "MVKH") return US;
     if (m == "CMPEQ" || m == "CMPGT" || m == "CMPLT" || m == "CMPGTU" || m == "CMPLTU") return UL;
     if (endsWith(m, "SP") || endsWith(m, "DP")) {
-        if (startsWith(m, "CMP") || m == "SPDP") return US;
+        if (startsWith(m, "CMP") || m == "SPDP" || m == "ABSDP") return US;      // ABSDP: c90's fabs
         if (m == "ADDDP" || m == "SUBDP") return crossings(l) > 0 ? US : UL | US;   // the xdp form is .S's alone
         if (m == "ADDSP" || m == "SUBSP") return UL | US;
         if (m == "DPSP" || m == "SPTRUNC" || m == "DPTRUNC" || startsWith(m, "INT")) return UL;
@@ -2712,9 +3224,20 @@ std::vector<Pending> scheduleBlock(std::vector<Node> &nodes, std::ostringstream 
     for (std::size_t i = 0; i < n; i++) if (!nodes[i].branch) length = std::max(length, nodes[i].issue + nodes[i].lat);
     if (branchAt >= 0) {
         Node &b = nodes[static_cast<std::size_t>(branchAt)];
+        // What the block before left in flight lands before the target runs - and before the branch itself where the
+        // branch reads it, as its register or its predicate (c90 1.31): `B B3` in a block fallen into two cycles
+        // after B3's load read the old B3.
+        std::vector<std::string> ownReads, ownWrites;
+        readsAndWrites(b.line, ownReads, ownWrites);
+        const std::uint64_t own = maskOf(ownReads);
         int at = std::max(0, landing - 6);
+        for (std::size_t p = 0; p < in.size(); p++) if (own & in[p].writes) at = std::max(at, in[p].lands);
+        // A call written as a branch (c90 1.31) reads its arguments where it arrives, not where it is issued: what
+        // makes them need only be issued in its window and landed when the target runs, which the loop below asks.
+        const bool arriving = b.call && b.line.mnem != "CALLP" && !skipped("callslots");
         for (std::size_t e = 0; e < b.preds.size(); e++) {
             const Node &y = nodes[static_cast<std::size_t>(b.preds[e].first)];
+            if (arriving && !(y.writes & own)) continue;
             at = std::max(at, y.issue + b.preds[e].second);
         }
         for (std::size_t i = 0; i < n; i++) {
@@ -2722,9 +3245,12 @@ std::vector<Pending> scheduleBlock(std::vector<Node> &nodes, std::ostringstream 
             at = std::max(at, nodes[i].issue - (b.line.mnem == "CALLP" ? 0 : 5));   // issued in the window, and CALLP's is NOPs
             at = std::max(at, nodes[i].issue + nodes[i].lat - 6);  // landed when the target runs
         }
+        // What a call destroys it destroys where it arrives: an instruction that writes such a register shares its packet.
+        Node probe = b;
+        if (arriving) probe.writes = 0;
         for (;;) {
             while (static_cast<int>(cycles.size()) <= at) cycles.push_back(Packet());
-            if (fits(cycles[static_cast<std::size_t>(at)], b)) break;
+            if (fits(cycles[static_cast<std::size_t>(at)], probe)) break;
             at++;
         }
         b.issue = at;
@@ -3305,11 +3831,17 @@ std::string foldBranchNops(const std::string &text, bool near) {
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) lines.push_back(line);
+    // A branch to another function - a call written out (c90 1.31) - is no BNOP: its 12 bits reach 8 KB, and where the
+    // function lies is the linker's to say. Only a label of this text is folded.
+    std::set<std::string> here;
+    for (std::size_t i = 0; i < lines.size(); i++)
+        if (!lines[i].empty() && lines[i][0] != '\t' && lines[i][0] != '|' && lines[i].find(':') != std::string::npos) here.insert(lines[i].substr(0, lines[i].find(':')));
     for (std::size_t i = 0; i < lines.size(); i++) {
         bool member = packetMember(lines[i]);
         Line l = parse(member ? lines[i].substr(2) : lines[i]);
         if (!l.instr || l.mnem != "B" || l.ops.size() != 1) continue;
         if (sideOf(l.ops[0]) && sideOf(l.ops[0]) != 'B') continue;
+        const bool far = !sideOf(l.ops[0]) && !here.count(l.ops[0]);       // it keeps its NOPs, and takes its side below
         std::size_t j = i + 1;
         while (j < lines.size() && packetMember(lines[j])) j++;
         // The side is named: an unnamed BNOP asks for .S1 first where B asks for .S2, and an
@@ -3329,7 +3861,7 @@ std::string foldBranchNops(const std::string &text, bool near) {
         const std::string pred = l.pred.empty() ? std::string() : "[" + l.pred + "]\t";
         Line nop = j < lines.size() ? parse(lines[j]) : Line();
         const int n = nop.instr && nop.mnem == "NOP" && nop.ops.size() == 1 && nop.pred.empty() ? std::atoi(nop.ops[0].c_str()) : 0, k = std::min(n, 5);
-        if (k <= 0 || (!sideOf(l.ops[0]) && !near)) {
+        if (k <= 0 || far || (!sideOf(l.ops[0]) && !near)) {
             // No NOP to fold, or past BNOP's reach: a label branch sharing its packet still takes the side the packet leaves it.
             if (!sideOf(l.ops[0]) && (member || (i + 1 < lines.size() && packetMember(lines[i + 1])))) lines[i] = (member ? "||" : "") + ("\t" + pred + "B\t" + unit + "\t" + l.ops[0]);
             continue;
@@ -3501,10 +4033,13 @@ std::string c6xSchedule(const std::string &text, int level, bool *volatileLost, 
     if (!skipped("labels")) dropUnnamedLabels(lines);
     rounds(lines);
     trace("after rounds");
-    if (!skipped("arms") && predicateArms(lines)) rounds(lines);
+    if (!skipped("casearms") && predicateCaseArms(lines)) { dropDeadLabels(lines); tidyJumps(lines); rounds(lines); }
+    if (!skipped("arms") && predicateArms(lines, level >= 2)) rounds(lines);
     rotateLoops(lines);
     tidyJumps(lines);
     if (!skipped("labels")) dropUnnamedLabels(lines);
+    if (!skipped("arms") && !skipped("arms2") && predicateArms(lines, level >= 2)) { tidyJumps(lines); if (!skipped("labels")) dropUnnamedLabels(lines); rounds(lines); }
+    if (!skipped("retaddr")) hoistReturnAddress(lines);
     if (!skipped("entry")) reuseEntryLoads(lines);
     if (level >= 2) {
         hoistInvariants(lines);
@@ -3550,6 +4085,10 @@ std::string c6xSchedule(const std::string &text, int level, bool *volatileLost, 
     // **No pass may drop a volatile access or merge two** (a loop turned round copies its test, so there may be more):
     // fewer here than came in is a pass that did, and the function is not to be trusted to this text.
     if (volatileCount(lines) < volatileIn || std::getenv("CPP11_C6XVOLLOSE")) { if (volatileLost) *volatileLost = volatileIn > 0; }
+    if (std::getenv("CPP11_C6XTRACE")) { std::fprintf(stderr, "--- before schedule\n"); for (std::size_t i = 0; i < lines.size(); i++) std::fprintf(stderr, "%s\n", lines[i].raw.c_str()); }
+    if (!skipped("early") && returnEarly(lines)) { computeLiveness(lines); removeDead(lines); computeLiveness(lines); }
+    if (!skipped("unfold")) { unfoldCalls(lines); computeLiveness(lines); }
+    if (!skipped("overlap")) overlapTests(lines);
     std::string text2 = unmarked(schedule(lines));
     std::size_t words = 0;
     for (std::size_t i = 0; i < text2.size(); i++) if (text2[i] == '\n') words++;

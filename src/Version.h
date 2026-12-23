@@ -959,7 +959,21 @@
 // the function's code goes into that section, as TI's cl6x puts it, and its unwind entry into .c6xabi.exidx:<sect>,
 // where it was ignored with a warning. A linker command file then places it: `.text:fast > 0xC1000000`. DATA_SECTION is
 // still ignored and said; so is CODE_SECTION on Windows.
-#define CXX1_VERSION      "2.10"
+// 2.11 (2026-12-22, Fable 5.2, with c90 1.31): the C6747 scheduler and pipeliner (C6xSched.cpp, C6xPipe.cpp), which c90
+// shares. A switch's short arms are predicated in place of its branches and the tests left go one a cycle; an `if`
+// with no else is its statement under the test; a first block that ends in a branch to the epilogue returns before
+// the frame is made; a call whose arguments take cycles is a branch with them in its delay slots; in a pipelined loop
+// `*+base[i]` is a stepped pointer and a register that holds a symbol stands for it. And four faults the wider checks
+// found on the way: a branch written as a packet named no label, so blocks were joined across a switch's labels; the
+// pipeliner gave a predicate a register that cannot be one; forwardPairMoves could swap the halves of a register pair
+// (in 2.10 as well); and a predicated write was taken for the end of a value (RTS6x's fma). And one the gate found once
+// the two lanes of c90 1.31 were together: the pipeliner counted a register's copies from its writers' latencies, and
+// a double's low word lands a cycle before that - a float stored from A4 as the next turn's sum reached A5:A4 was that
+// sum's low word (C6xPipe.cpp; in 2.10 as well, where no schedule had met it). And a pair taken from the pipeliner's
+// free list had its high half erased first and its low half by the place it had had: with the high half ahead of it
+// the name after the low half went in its stead, and at the list's end cpp11 stopped (erasePair; in 2.10 as well).
+// conformance m211/pipe/pp01, on Windows and the C6747.
+#define CXX1_VERSION      "2.11"
 #define CXX1_SEAL_DATE    "22-12-2026"
 #define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 

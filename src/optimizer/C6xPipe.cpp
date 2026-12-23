@@ -59,6 +59,57 @@ std::string objectOf(const Form &f) {
 
 struct Access { bool known = false; Form addr; };
 
+// **A register whose one value in the whole function is a symbol's address is that symbol** (c90 1.31): written by one
+// `MVKL sym, R` and one `MVKH sym, R` and by nothing else - no call's clobber, no line this cannot read - it holds
+// @sym wherever it is read, however far from the loop the pair stands (c90 makes a global array's address once, at the
+// function's entry). Two such bases are then two objects, as they are when the pair stands in the loop's preheader.
+// The epilogue's reload of a register the function must hand back - `LDW *-A15(k), R` with the return after it and no
+// read of R between - is no value the function's code sees, and is not counted.
+thread_local std::map<std::string, std::string> functionSymbols;
+void findFunctionSymbols(const std::vector<Line> &v, const std::set<std::string> &labels) {
+    functionSymbols.clear();
+    std::map<std::string, int> writes, low, high;
+    std::map<std::string, std::string> sym;
+    for (std::size_t i = 0; i < v.size(); i++) {
+        const Line &l = v[i];
+        if (l.verbatim) { functionSymbols.clear(); return; }
+        if (!l.instr) continue;
+        std::vector<std::string> r, w;
+        readsAndWrites(l, r, w);
+        bool restore = false;
+        if (l.mnem == "LDW" && l.pred.empty() && l.ops.size() == 2 && l.ops[0].compare(0, 6, "*-A15(") == 0 && sideOf(l.ops[1]) &&
+            std::atoi(l.ops[1].c_str() + 1) >= 10 && std::atoi(l.ops[1].c_str() + 1) <= 13) {
+            for (std::size_t j = i + 1; j < v.size(); j++) {
+                if (!v[j].instr || v[j].verbatim) break;
+                if (isBranch(v[j].mnem)) { restore = v[j].mnem == "B" && v[j].pred.empty() && v[j].ops.size() == 1 && v[j].ops[0] == "B3"; break; }
+                std::vector<std::string> r2, w2;
+                readsAndWrites(v[j], r2, w2);
+                if (has(r2, l.ops[1])) break;
+            }
+        }
+        if (!restore) for (std::size_t k = 0; k < w.size(); k++) writes[w[k]]++;
+        if (isBranch(l.mnem) && isCall(l, labels))
+            for (int side = 0; side < 2; side++) for (int n = 0; n < 32; n++) {
+                if (n >= 10 && n <= 15) continue;           // what a call hands back as it got it
+                writes[std::string(side ? "B" : "A") + std::to_string(n)] += 3;
+            }
+        if ((l.mnem == "MVKL" || l.mnem == "MVKH") && l.pred.empty() && l.ops.size() == 2 && !isNumber(l.ops[0]) && sideOf(l.ops[1])) {
+            const std::string &R = l.ops[1];
+            if (sym.count(R) && sym[R] != l.ops[0]) writes[R] += 3;
+            sym[R] = l.ops[0];
+            (l.mnem == "MVKL" ? low : high)[R]++;
+        }
+    }
+    for (std::map<std::string, std::string>::const_iterator it = sym.begin(); it != sym.end(); ++it)
+        if (writes[it->first] == 2 && low[it->first] == 1 && high[it->first] == 1) functionSymbols[it->first] = it->second;
+}
+// What a register neither the loop nor its preheader writes is called: its symbol, or itself.
+Form unwrittenForm(const std::string &r, const char *kind) {
+    if (r == "A15") return formOf("A15");
+    const std::map<std::string, std::string>::const_iterator it = functionSymbols.find(r);
+    return it != functionSymbols.end() ? formOf("@" + it->second) : formOf(kind + r);
+}
+
 // What one line makes of its destination - a form, or nothing known - entered in val, the rest of its writes lost.
 void evalLine(const Line &l, const std::vector<std::string> &writes, std::map<std::string, Form> &val, std::set<std::string> &lost) {
     if (writes.empty()) return;
@@ -97,7 +148,7 @@ std::vector<Access> addressForms(const std::vector<Line> &body, const std::vecto
     for (std::size_t o = 0; o < pre.size(); o++) {           // what the preheader computed, by the same rules
         std::vector<std::string> reads, writes;
         readsAndWrites(pre[o], reads, writes);
-        for (std::size_t r = 0; r < reads.size(); r++) if (!before.count(reads[r]) && !lost.count(reads[r])) before[reads[r]] = formOf(reads[r] == "A15" ? "A15" : "reg:" + reads[r]);
+        for (std::size_t r = 0; r < reads.size(); r++) if (!before.count(reads[r]) && !lost.count(reads[r])) before[reads[r]] = unwrittenForm(reads[r], "reg:");
         evalLine(pre[o], writes, before, lost);
         // A value this cannot spell (`len / 2`, a load) is a value all the same, and what is made of it can be compared:
         // a term of its own, `pre:R#n` for R's n-th such write (1.89) - a pointer set to `re + (i + len / 2) * 4` and
@@ -175,7 +226,7 @@ std::vector<Access> addressForms(const std::vector<Line> &body, const std::vecto
                 val[x] = combine(before.count(x) ? before[x] : formOf("entry:" + x), scaled(turns, stride[x]), 1);
             else if (regSteps.count(x) && regSteps[x] == 1 && allWrites[x] == 1 && x != iv && !skipped("entry"))
                 val[x] = combine(before.count(x) ? before[x] : formOf("entry:" + x), formOf("t*" + strideReg[x]), 1);
-            else val[x] = written.count(x) ? Form() : before.count(x) ? before[x] : formOf(x == "A15" ? "A15" : (lostBefore.count(x) ? "entry:" : "reg:") + x);
+            else val[x] = written.count(x) ? Form() : before.count(x) ? before[x] : unwrittenForm(x, lostBefore.count(x) ? "entry:" : "reg:");
         }
         long by = 0;
         const std::string stepReg = steppedRegister(l, by);
@@ -291,6 +342,14 @@ struct Loop {
     std::set<std::string> preWritten;           // the registers the block before the head writes
     std::set<std::string> guardWrites;          // the registers the guard writes before its test: no term of a difference
     bool tested = false;
+    // **A counter nothing in the turn reads is not stepped in the kernel** (c90 1.31): every access through a pointer
+    // of its own, the counter's `ADD 1, i, i` took a unit of every turn for a value read only where the kernel leaves
+    // off. The step is left out of the body, and the guard adds the turns the kernel will run - its rounds times the
+    // turns of one, and the prologue's - to the counter at once.
+    // The guard's sum is two instructions before every entry, so the step is left out only where the kernel is
+    // shorter for it: the loop is scheduled with the step (ivKeep) and, where that left II above 1, again without.
+    bool ivFree = false, ivKeep = false;
+    int II = 0;                                 // the interval the kernel was given
 };
 
 const char *const kCond[] = { "A0", "A1", "A2", "B0", "B1", "B2" };
@@ -763,6 +822,7 @@ int criticalPath(const Loop &L) {
         const std::uint64_t gate = bitOf(L.stepped ? L.P : L.iv);
         if (L.nodes[o].writes & gate) len = std::max(len, t[o] + L.nodes[o].lat + (L.stepped ? 0 : 1) + 6);
     }
+    if (L.ivFree) len = std::max(len, 8);       // the step left out: as it stood at the turn's first cycle
     return std::max(len, 6);
 }
 
@@ -1042,6 +1102,17 @@ void emitCycles(std::vector<Line> &out, const std::vector<std::vector<std::strin
     while (nops > 0) { out.push_back(verbatim("\tNOP\t" + std::to_string(std::min(nops, 9)))); nops -= std::min(nops, 9); }
 }
 
+// **A pair's two halves out of a list, the later one first** (cpp11 2.11): the high half was erased and then the low one by
+// the place it had had - right while every even name stood before its odd one. A name the renaming frees goes to the
+// list's end, so `A27` can stand before `A26`: the low half's place had then moved, the name after it was taken out
+// in its stead (the low half left free to be given twice), and where the low half was the last, the erase ran off the
+// end - cpp11 stopped on `F[i] = F[i] * kf + (float)i; D[i] = D[i] * ks + (double)F[i];` at -O2.
+void erasePair(std::vector<std::string> &list, std::size_t low, std::vector<std::string>::iterator high) {
+    const std::size_t hi = static_cast<std::size_t>(high - list.begin());
+    list.erase(list.begin() + static_cast<long>(std::max(low, hi)));
+    list.erase(list.begin() + static_cast<long>(std::min(low, hi)));
+}
+
 // A register web: one value, from its write to its last read; linked to its partner's where it is half a pair.
 struct Web { std::string reg, name; int link = -1; bool keep = false; };
 
@@ -1157,6 +1228,93 @@ void balanceBody(Loop &L, std::vector<std::string> &pool) {
         }
         if (!moved) break;
     }
+    // **And the units** (c90 1.31): a turn issues to three of .L, .S and .D on a side a cycle, one .M, one load or store,
+    // and reads one register over each cross path. Where one side is asked for more than the other - a dot product's
+    // load, shift, sum and counter all on A, two cycles a turn - the values born and dying in the turn are tried on
+    // either side, every way, and the way that asks the fewest cycles of the fuller side is taken: each such value
+    // written by one instruction alone, read after it alone and never as an address, its readers left legal.
+    if (skipped("unitbalance")) return;
+    const std::set<std::string> none;
+    auto bound = [&](const std::vector<Line> &body) -> int {
+        int lsd[2] = { 0, 0 }, mu[2] = { 0, 0 }, du[2] = { 0, 0 }, xu[2] = { 0, 0 }, tu[2] = { 0, 0 };
+        for (std::size_t o = 0; o < body.size(); o++) {
+            const Node n = makeNode(body[o], none);
+            if (n.units == 0 || n.side < 0) continue;
+            if (n.units == UM) mu[n.side]++;
+            else { lsd[n.side]++; if (n.mem) { du[n.side]++; tu[n.tpath]++; } }
+            if (n.cross >= 0) xu[n.cross]++;
+        }
+        int r = 1;
+        for (int s = 0; s < 2; s++) r = std::max(r, std::max(std::max((lsd[s] + 2) / 3, mu[s]), std::max(du[s], std::max(xu[s], tu[s]))));
+        return r;
+    };
+    const int now = bound(b);
+    if (now <= 1) return;
+    struct Cand { std::size_t at; std::string D; std::vector<std::size_t> readers; };
+    std::vector<Cand> cands;
+    for (std::size_t o = 0; o < b.size() && cands.size() < 10; o++) {
+        const Line &l = b[o];
+        if (!l.pred.empty() || l.ops.size() < 2 || volatileAccess(l) || isStore(l.mnem) || isBranch(l.mnem) || l.mnem == "MVKH" || l.mnem == "MVKL" || l.mnem == "ADDK") continue;
+        std::vector<std::string> r, w;
+        readsAndWrites(l, r, w);
+        long by;
+        const std::string step = steppedRegister(l, by);
+        const std::string D = l.ops.back();
+        if (!sideOf(D) || D.find(':') != std::string::npos || D == step || w.size() != (step.empty() ? 1u : 2u) || !has(w, D) || has(r, D) || special(D)) continue;
+        Cand c; c.at = o; c.D = D;
+        bool ok = true;
+        for (std::size_t k = 0; k < b.size() && ok; k++) {
+            std::vector<std::string> r2, w2;
+            readsAndWrites(b[k], r2, w2);
+            if (k != o && has(w2, D)) ok = false;
+            if (!has(r2, D)) continue;
+            if (k <= o || !b[k].pred.empty()) { ok = false; break; }
+            for (std::size_t q = 0; q < b[k].ops.size(); q++)
+                if (b[k].ops[q][0] == '*' || b[k].ops[q].find(':') != std::string::npos) { if (renamed(b[k].ops[q], D, "A31") != b[k].ops[q] || renamed(b[k].ops[q], D, "B31") != b[k].ops[q]) ok = false; }
+            c.readers.push_back(k);
+        }
+        if (ok && !c.readers.empty()) cands.push_back(c);
+    }
+    if (cands.empty()) return;
+    int best = now, bestMoves = 0;
+    std::vector<Line> bestBody;
+    std::vector<std::string> bestUsed;
+    for (unsigned mask = 1; mask < (1u << cands.size()); mask++) {
+        std::vector<Line> next = b;
+        std::vector<std::string> used;
+        std::set<std::size_t> touched;
+        bool ok = true;
+        int moves = 0;
+        for (std::size_t c = 0; c < cands.size() && ok; c++) {
+            if (!(mask & (1u << c))) continue;
+            moves++;
+            std::string X;
+            for (std::size_t f = 0; f < pool.size() && X.empty(); f++)
+                if (sideOf(pool[f]) != sideOf(cands[c].D) && std::find(used.begin(), used.end(), pool[f]) == used.end()) X = pool[f];
+            if (X.empty()) { ok = false; break; }
+            used.push_back(X);
+            Line &wl = next[cands[c].at];
+            std::vector<std::string> ops = wl.ops;
+            ops.back() = X;
+            wl = rebuilt(wl.mnem, ops, wl.pred);
+            touched.insert(cands[c].at);
+            for (std::size_t k = 0; k < cands[c].readers.size(); k++) {
+                Line &u = next[cands[c].readers[k]];
+                std::vector<std::string> o2 = u.ops;
+                for (std::size_t q = 0; q + 1 < o2.size() || (q < o2.size() && isStore(u.mnem)); q++) o2[q] = renamed(o2[q], cands[c].D, X);
+                u = rebuilt(u.mnem, o2, u.pred);
+                touched.insert(cands[c].readers[k]);
+            }
+        }
+        for (std::set<std::size_t>::const_iterator it = touched.begin(); it != touched.end() && ok; ++it) if (!legalForm(next[*it])) ok = false;
+        if (!ok) continue;
+        const int cost = bound(next);
+        if (cost < best || (cost == best && cost < now && moves < bestMoves)) { best = cost; bestMoves = moves; bestBody.swap(next); bestUsed.swap(used); }
+    }
+    if (best >= now) return;
+    if (tracing()) std::fprintf(stderr, "  unit balance: %d cycles a turn asked of the fuller side, were %d (%d moved)\n", best, now, bestMoves);
+    b.swap(bestBody);
+    for (std::size_t k = 0; k < bestUsed.size(); k++) pool.erase(std::find(pool.begin(), pool.end(), bestUsed[k]));
 }
 
 void renameWebs(Loop &L, std::vector<std::string> &pool) {
@@ -1170,6 +1328,10 @@ void renameWebs(Loop &L, std::vector<std::string> &pool) {
         readsAndWrites(l, reads, writes);
         long by;
         bool rmw = l.mnem == "MVKH" || l.mnem == "ADDK" || !l.pred.empty() || !steppedRegister(l, by).empty();
+        // A register an instruction is predicated on keeps its name: only A0-A2 and B0-B2 can stand in the brackets,
+        // and the pool holds none of them. `MV A8, A1; [A1] MVKL k, A8 ..` - an arm with no else, under the copy of a
+        // value - came out as `MV A8, A9; [A9] ..`, which the assembler refuses (the random check's seed 87 at -O2).
+        if (!l.pred.empty()) { std::vector<std::string> under; registersIn(l.pred, under); for (std::size_t r = 0; r < under.size(); r++) fixed.insert(under[r]); }
         for (std::size_t r = 0; r < reads.size(); r++) {
             if (!cur.count(reads[r])) { Web w; w.reg = reads[r]; w.keep = true; cur[reads[r]] = static_cast<int>(webs.size()); webs.push_back(w); }
             opWebs[o].push_back(std::make_pair(cur[reads[r]], 0));
@@ -1217,7 +1379,7 @@ void renameWebs(Loop &L, std::vector<std::string> &pool) {
             Web &y = webs[static_cast<std::size_t>(x.link)];
             const bool xLow = std::atoi(x.reg.c_str() + 1) % 2 == 0;
             x.name = xLow ? pool[f] : hi; y.name = xLow ? hi : pool[f];
-            pool.erase(ih); pool.erase(pool.begin() + static_cast<long>(f));
+            erasePair(pool, f, ih);
             break;
         }
     }
@@ -1268,7 +1430,10 @@ bool wantedAfter(const Loop &L, std::size_t o, const std::string &r) {
         std::vector<std::string> reads, writes;
         readsAndWrites(b[k], reads, writes);
         if (has(reads, r)) return true;
-        if (has(writes, r)) return false;
+        // A predicated write leaves the value where its predicate fails: it ends nothing (as the scheduler's deadAt).
+        // `MV A4, B10; .. [A1] MV A4, B10; MV B10, B12` - c = s < a; if (r < s) c = 1; carry = c - lost its first
+        // copy, and the carry was whatever B10 held (RTS6x's fma, the body a one-armed `if` made free of branches).
+        if (has(writes, r) && b[k].pred.empty()) return false;
     }
     return true;
 }
@@ -1317,7 +1482,7 @@ std::string takeFree(std::vector<std::string> &free, char side, bool pair) {
             std::vector<std::string>::iterator ih = std::find(free.begin(), free.end(), hi);
             if (ih == free.end()) continue;
             std::string r = free[f];
-            free.erase(ih); free.erase(free.begin() + static_cast<long>(f));
+            erasePair(free, f, ih);
             return r;
         }
     return "";
@@ -1519,6 +1684,22 @@ bool pipeline(const std::vector<Line> &v, Loop &L, std::vector<Line> &out, std::
         l = rebuilt(l.mnem, ops, l.pred);
     }
     foldBodyCopies(L);
+    if (!L.stepped && !L.ivKeep && !skipped("ivfree")) {
+        std::size_t stepAt = L.body.size();
+        bool readElsewhere = false;
+        for (std::size_t o = 0; o < L.body.size(); o++) {
+            std::vector<std::string> r, w;
+            readsAndWrites(L.body[o], r, w);
+            if (has(w, L.iv)) stepAt = o;
+            else if (has(r, L.iv)) readElsewhere = true;
+        }
+        if (stepAt < L.body.size() && !readElsewhere && L.body.size() > 2) {
+            L.body.erase(L.body.begin() + static_cast<long>(stepAt));
+            L.written.erase(L.iv);
+            L.used.erase(L.iv);
+            L.ivFree = true;
+        }
+    }
     if (!skipped("balance")) balanceBody(L, pool);
     if (tracing() > 4) for (std::size_t o = 0; o < L.body.size(); o++) std::fprintf(stderr, "  as written%s\n", L.body[o].raw.c_str());
     {
@@ -1701,7 +1882,14 @@ bool pipeline(const std::vector<Line> &v, Loop &L, std::vector<Line> &out, std::
                 if (!renameable.count(it->first) || !L.written.count(it->first)) continue;
                 int start = 1 << 30, end = 0;
                 for (std::size_t o = 0; o < L.nodes.size(); o++) {
-                    if (L.nodes[o].writes & bit) { start = std::min(start, t[o] + L.nodes[o].lat); end = std::max(end, t[o] + L.nodes[o].lat); }
+                    // **Where the value first lands is where a double's low word does** (cpp11 2.11, c90 1.31): a cycle before the
+                    // latency (lowWordFirst), and a stepped address a cycle after issue. `ADDDP .., A5:A4; STDW A5:A4; ..; ADDSP ..,
+                    // A4; STW A4` at II 9 was given one copy of A4 by the latencies - the sum landing as the float was stored - and
+                    // the store read the next turn's low word: c90's fast31xa, `gf[i] = gf[i] * gbias + (float)i` after a double's.
+                    if (L.nodes[o].writes & bit) {
+                        const int lands = t[o] + ((L.nodes[o].stepped & bit) ? 1 : L.nodes[o].lat - ((L.nodes[o].early & bit) ? 1 : 0));
+                        start = std::min(start, lands); end = std::max(end, t[o] + L.nodes[o].lat);
+                    }
                     if (L.nodes[o].reads & bit) end = std::max(end, t[o] + L.nodes[o].late + (firstWrite[k] >= static_cast<int>(o) ? II : 0));
                 }
                 int q = std::max((end - start) / II + 1, minQ.count(it->first) ? minQ[it->first] : 1);
@@ -1745,7 +1933,7 @@ bool pipeline(const std::vector<Line> &v, Loop &L, std::vector<Line> &out, std::
                             std::vector<std::string>::iterator ih = std::find(free.begin(), free.end(), hi);
                             if (ih == free.end()) continue;
                             un.copies[0].push_back(free[f]); un.copies[1].push_back(hi);
-                            free.erase(ih); free.erase(free.begin() + static_cast<long>(f)); got = true;
+                            erasePair(free, f, ih); got = true;
                         }
                         if (!got) { failed.push_back(un.regs[0]); break; }
                     }
@@ -1812,7 +2000,8 @@ bool pipeline(const std::vector<Line> &v, Loop &L, std::vector<Line> &out, std::
         while (S - 1 + d < 0) { u *= 2; d = floorDiv(u * II - 7 - tP, II); }   // the first round's branch must see a test
         m = 2 * u - 2 - d; g = u + S - 2;
     }
-    if (tracing()) std::fprintf(stderr, "pipe %s: II=%d S=%d u=%d seq=%d ops=%zu%s\n", L.label.c_str(), II, S, u, seq, L.nodes.size(), L.stepped ? (L.wide ? " stepped wide" : " stepped") : "");
+    if (tracing()) std::fprintf(stderr, "pipe %s: II=%d S=%d u=%d seq=%d ops=%zu%s%s\n", L.label.c_str(), II, S, u, seq, L.nodes.size(), L.stepped ? (L.wide ? " stepped wide" : " stepped") : "", L.ivFree ? " counter summed" : "");
+    L.II = II;
     if (L.stepped) { if (!steppedGuard(L, out, moved, xt, xtb, free, m, g, why)) return false; }
     // The guard: X = (n - i [+1] - (S-1)) >> log2 u, the unrolled rounds; none, and the loop is left as written.
     const bool crossBoth = !L.stepped && !L.boundConst && sideOf(L.bound) != sideOf(X) && sideOf(L.iv) != sideOf(X);
@@ -1847,6 +2036,25 @@ bool pipeline(const std::vector<Line> &v, Loop &L, std::vector<Line> &out, std::
         }
         if (!L.apart.empty()) emitApart(L, out, apartScratch, apartM, apartSpare);
         out.push_back(make("SUB", X, "1", L.C));
+        if (L.ivFree) {
+            // The counter where the kernel leaves off: the rounds times u, and the S - 1 turns the prologue begins.
+            std::vector<Line> add;
+            if (u == pow2At(u)) {
+                int log2u = 0;
+                while ((1 << log2u) < u) log2u++;
+                if (log2u) add.push_back(make("SHL", X, std::to_string(log2u), X));
+            } else {
+                add.push_back(make("SHL", X, u == 5 ? "2" : "1", unevenLo));       // 3, 5 or 6 rounds' turns
+                add.push_back(make("ADD", unevenLo, X, X));
+                if (u == 6) add.push_back(make("SHL", X, "1", X));
+            }
+            add.push_back(make("ADD", X, L.iv, L.iv));
+            if (S > 1) add.push_back(S - 1 <= 15 ? make("ADD", std::to_string(S - 1), L.iv, L.iv) : make("ADDK", std::to_string(S - 1), L.iv));
+            for (std::size_t k = 0; k < add.size(); k++) {
+                if (add[k].mnem != "ADDK" && !legalForm(add[k])) { why = "no legal form for the counter's sum"; return false; }
+                out.push_back(add[k]);
+            }
+        }
     }
     for (std::size_t x = 0; x < units.size(); x++)
         if (units[x].q > 1 && units[x].carried) for (std::size_t h = 0; h < units[x].regs.size(); h++) out.push_back(make("MV", units[x].regs[h], units[x].copies[h][static_cast<std::size_t>(units[x].q - 1)]));
@@ -2732,6 +2940,7 @@ void pipelineLoops(std::vector<Line> &v) {
     }
     LabelIndex index;                               // v is not edited before the swap below
     index.refresh(v);
+    findFunctionSymbols(v, labels);
     std::vector<Line> out;
     std::size_t copied = 0;
     for (std::size_t i = 0; i < v.size(); i++) {
@@ -2786,7 +2995,16 @@ void pipelineLoops(std::vector<Line> &v) {
         }
         if (L.head < copied) continue;
         std::vector<Line> code;
-        if (!pipeline(v, L, code, why)) { if (tracing()) std::fprintf(stderr, "pipe %s: %s\n", L.label.c_str(), why.c_str()); continue; }
+        Loop kept = L;
+        kept.ivKeep = true;
+        bool made = pipeline(v, kept, code, why);
+        if (!L.stepped && (!made || kept.II > 1)) {
+            Loop summed = L;
+            std::vector<Line> code2;
+            std::string why2;
+            if (pipeline(v, summed, code2, why2) && summed.ivFree && (!made || summed.II < kept.II)) { code.swap(code2); made = true; }
+        }
+        if (!made) { if (tracing()) std::fprintf(stderr, "pipe %s: %s\n", L.label.c_str(), why.c_str()); continue; }
         for (std::size_t k = copied; k < L.head; k++) out.push_back(v[k]);
         for (std::size_t k = 0; k < code.size(); k++) out.push_back(code[k]);
         copied = L.head;
