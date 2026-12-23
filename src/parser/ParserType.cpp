@@ -643,7 +643,17 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
     // **Where this class's own members begin.**
     const std::size_t ownFrom = members.size();
 
+    // #pragma CODE_SECTION before a member: placed once the member read there is declared.
+    std::size_t memberFrom = 0, functionsHad = 0;
+    auto placeMember = [&]() {
+        for (std::size_t i = functionsHad; i < functions_.size() && !codeSectionPragmas_.empty(); i++)
+            if (functions_[i].owner == tag) placeDeclared(memberFrom, functions_[i].symbol);
+    };
     while (!peek().is("}")) {
+        if (memberFrom != 0) placeMember();
+        if (codeSectionPragma(false)) { memberFrom = 0; continue; }
+        memberFrom = at_;
+        functionsHad = functions_.size();
         const ReadingAt reading(this, &memberAt_);
         if (consume(";")) continue;     // a member-declaration of nothing, which [class.mem]'s grammar allows
         if (peek().kind == TokenKind::End) src_.fail(pos, "unclosed '{'");
@@ -1730,6 +1740,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
         }
         if (!heldBody) expect(";");
     }
+    if (memberFrom != 0) placeMember();
     expect("}");
     classStack_.pop_back();
 

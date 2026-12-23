@@ -296,26 +296,7 @@ void Parser::topLevel(Program &program) {
         expect(";");
         return;
     }
-    // #pragma CODE_SECTION, as the preprocessor hands it on (2.10): ("section") for the next function, (f, "section") for f
-    if (peek().kind == TokenKind::Ident && peek().is("__code_section_named")) {
-        at_++;
-        expect("(");
-        std::string fn;
-        if (peek().kind == TokenKind::Ident) {
-            fn = expectIdent("the name of the function the pragma places");
-            expect(",");
-        }
-        if (peek().kind != TokenKind::Str)
-            src_.fail(peek().pos, "'#pragma CODE_SECTION' names the section in quotes: CODE_SECTION(\".text:fast\") before the "
-                                  "function, or CODE_SECTION(f, \".text:fast\")");
-        const std::string sec = peek().text;
-        at_++;
-        expect(")");
-        expect(";");
-        if (fn.empty()) pendingCodeSection_ = sec;
-        else codeSectionFns_[interruptKey(fn)] = sec;
-        return;
-    }
+    if (codeSectionPragma(false)) return;
     StorageClass sc;
     Qualifiers quals;
     std::size_t scPos = peek().pos;
@@ -595,6 +576,8 @@ void Parser::topLevel(Program &program) {
             declareFunction(d.name, d.type->returns(), ps,
                             d.type->isVariadicFn(), false, d.pos,
                             sc == StorageStatic);
+            if (!codeSectionPragmas_.empty())
+                placeDeclared(specStart, lookupSignature(d.name, ps, d.type->isVariadicFn(), d.pos).symbol);
             if (peek().is("{"))
                 src_.fail(d.pos, "'" + d.name + "' cannot be *defined* through a "
                                  "typedef - the body has no names for the "
@@ -1230,6 +1213,8 @@ void Parser::topLevel(Program &program) {
         declareFunction(d.name, d.type, params, variadic, false, d.pos,
                         sc == StorageStatic);
         definingQualified_ = false;
+        if (!codeSectionPragmas_.empty())
+            placeDeclared(specStart, lookupSignature(absoluteName.empty() ? d.name : absoluteName, params, variadic, d.pos).symbol);
         // A prototype's by-value parameters were registered alive above, and
         // there is no body to destroy them: pop them, or the next definition does.
         alive_.resize(alive_.size() - aliveParams);
@@ -2521,10 +2506,11 @@ void Parser::topLevel(Program &program) {
                                          variadic, regSaveSlot, d.pos,
                                          std::move(fnVars_)));
     program.functions.back().setSymbol(definedSymbol);
-    // #pragma CODE_SECTION (2.10): the C++ form takes the next function defined, the C form the one it names
-    if (!pendingCodeSection_.empty()) {
-        program.functions.back().setCodeSection(pendingCodeSection_);
-        pendingCodeSection_.clear();
+    // #pragma CODE_SECTION (2.10): before this declaration or an earlier one of the function, or naming it
+    if (!codeSectionPragmas_.empty()) placeDeclared(specStart, definedSymbol);
+    const std::map<std::string, std::string>::const_iterator placed = codeSectionOf_.find(definedSymbol);
+    if (placed != codeSectionOf_.end()) {
+        program.functions.back().setCodeSection(placed->second);
     } else if (memberOf == nullptr && !codeSectionFns_.empty()) {
         const std::map<std::string, std::string>::const_iterator cs =
             codeSectionFns_.find(absoluteName.empty() ? interruptKey(d.name) : absoluteName);
@@ -2653,6 +2639,85 @@ void Parser::refuseInterruptCall(const std::string &symbol, std::size_t pos) con
                            "the hardware, not called - put what both need in an ordinary function and call that from it");
 }
 
+// #pragma CODE_SECTION, as the preprocessor hands it on (2.10): ("section") for the function the next declaration names,
+// (f, "section") for f, defined already or not. TI's cl6x lets a function's first section stand; so does this.
+bool Parser::codeSectionPragma(bool inBlock) {
+    if (peek().kind != TokenKind::Ident || !peek().is("__code_section_named")) return false;
+    const std::size_t at = at_, pos = peek().pos;
+    at_++;
+    expect("(");
+    std::string fn;
+    if (peek().kind == TokenKind::Ident) {
+        fn = expectIdent("the name of the function the pragma places");
+        expect(",");
+    }
+    const std::string sec = peek().text;
+    at_++;
+    expect(")");
+    expect(";");
+    if (inBlock) {
+        src_.warn(pos, "'#pragma CODE_SECTION' inside a function places nothing - write it before the function");
+        return true;
+    }
+    if (!fn.empty()) {
+        const std::string key = interruptKey(fn);
+        if (codeSectionFns_.count(key) == 0) codeSectionFns_[key] = sec;
+        const std::string first = codeSectionFns_[key];
+        if (first != sec)
+            src_.warn(pos, "'" + fn + "' is in section '" + first + "' by an earlier '#pragma CODE_SECTION', and stays there");
+        for (std::size_t i = 0; i < functions_.size(); i++)
+            if (functions_[i].name == key && functions_[i].owner.empty()) placeCode(functions_[i].symbol, first, pos);
+        return true;
+    }
+    CodeSectionPragma p;
+    p.section = sec;
+    p.pos = pos;
+    // the declaration after it, any other pragma between stepped over
+    p.from = at_;
+    while (tokens_[p.from].kind == TokenKind::Ident && tokens_[p.from].text.size() > 6 &&
+           tokens_[p.from].text.compare(0, 2, "__") == 0 &&
+           tokens_[p.from].text.compare(tokens_[p.from].text.size() - 6, 6, "_named") == 0) {
+        while (tokens_[p.from].kind != TokenKind::End && !tokens_[p.from].is(";")) p.from++;
+        if (tokens_[p.from].kind != TokenKind::End) p.from++;
+    }
+    int depth = 0;
+    for (p.to = p.from; tokens_[p.to].kind != TokenKind::End; p.to++) {
+        const Token &t = tokens_[p.to];
+        if (t.is("(") || t.is("[")) depth++;
+        else if (t.is(")") || t.is("]")) depth--;
+        else if (depth <= 0 && (t.is("{") || t.is(";") || t.is("}"))) break;
+    }
+    // A template that is never instantiated has no code to place.
+    p.used = tokens_[p.from].is("template") && tokens_[p.to].is("{");
+    codeSectionPragmas_.insert(std::make_pair(at, p));
+    return true;
+}
+// The function declared by the declaration that starts at this token goes where a pragma before it said.
+void Parser::placeDeclared(std::size_t declaration, const std::string &symbol) {
+    for (std::map<std::size_t, CodeSectionPragma>::iterator p = codeSectionPragmas_.begin(); p != codeSectionPragmas_.end(); ++p)
+        if (declaration >= p->second.from && declaration < p->second.to) {
+            p->second.used = true;
+            placeCode(symbol, p->second.section, p->second.pos);
+        }
+}
+void Parser::placeCode(const std::string &symbol, const std::string &section, std::size_t pos) {
+    const std::string first = codeSectionOf_.insert(std::make_pair(symbol, section)).first->second;
+    if (first != section)
+        src_.warn(pos, "the function is in section '" + first + "' by an earlier '#pragma CODE_SECTION', and stays there");
+    for (Function &f : current_->functions)
+        if (f.symbol() == symbol || f.symbol() == symbol + "$body") f.setCodeSection(first);
+}
+void Parser::warnUnusedCodeSections() {
+    for (std::map<std::size_t, CodeSectionPragma>::const_iterator p = codeSectionPragmas_.begin(); p != codeSectionPragmas_.end(); ++p) {
+        if (p->second.used) continue;
+        if (tokens_[p->second.from].is("template"))
+            src_.warn(p->second.pos, "'#pragma CODE_SECTION' before a template places it where its body follows - write the "
+                                     "pragma before the template's definition");
+        else
+            src_.warn(p->second.pos, "'#pragma CODE_SECTION' applies to a function, and what follows it declares none - it is ignored");
+    }
+}
+
 Program Parser::parse() {
     Program program;
     current_ = &program;
@@ -2675,6 +2740,7 @@ Program Parser::parse() {
         probeUninstantiated(program);
         return program;
     }
+    warnUnusedCodeSections();
     pruneExternalVtables(program);
     pruneUnchosenCandidates(program);
     finishDynamicInit(program);

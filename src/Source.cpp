@@ -262,9 +262,14 @@ std::string Source::described(std::size_t pos, const char *kind, const std::stri
                        std::to_string(at.column) + ": " + kind + ": " +
                        readableNames(message) + "\n";
 
-    text += "    ";
-    text.append(text_, lineStart, lineEnd - lineStart);
-    text += "\n    ";
+    // A pragma the preprocessor hands on as a word of its own is shown as the program wrote it.
+    std::string shown(text_, lineStart, lineEnd - lineStart);
+    const std::string word = "__code_section_named ( ", end = " ) ;";
+    const std::size_t w = shown.find(word), e = shown.rfind(end);
+    if (w != std::string::npos && e != std::string::npos && e > w)
+        shown = shown.substr(0, w) + "#pragma CODE_SECTION(" + shown.substr(w + word.size(), e - w - word.size()) + ")";
+
+    text += "    " + shown + "\n    ";
 
     for (std::size_t i = lineStart; i < pos; i++)
         text += (text_[i] == '\t') ? '\t' : ' ';

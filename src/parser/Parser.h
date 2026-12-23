@@ -1632,10 +1632,23 @@ private:
     bool implicitIntAllowed_ = false;   // 2.3: a namespace-scope name with no specifier before it is int (TI warns)
     std::map<std::string, int> interruptFns_;
     // TI's #pragma CODE_SECTION on the C6747 (2.10), as the preprocessor hands it on: __code_section_named(f, "s"); - the
-    // C form, f's code in s, keyed as interruptFns_ is - and __code_section_named("s"); - the C++ form, the next function
-    // defined goes into s.
+    // C form, f's code in s, keyed as interruptFns_ is - and __code_section_named("s"); - the C++ form, for the function
+    // the next declaration names, as TI's cl6x reads it: a prototype's wherever its body is, a template's every
+    // specialization, and never a lambda or a local class inside. The declaration is known by its tokens, from its first
+    // to its first `{` or `;`, which a template and a member defined in its class are read from again.
     std::map<std::string, std::string> codeSectionFns_;
-    std::string pendingCodeSection_;
+    struct CodeSectionPragma {
+        std::size_t from = 0, to = 0;
+        std::string section;
+        std::size_t pos = 0;
+        bool used = false;
+    };
+    std::map<std::size_t, CodeSectionPragma> codeSectionPragmas_;     // by the pragma's own token
+    std::map<std::string, std::string> codeSectionOf_;                // symbol -> section
+    bool codeSectionPragma(bool inBlock);
+    void placeDeclared(std::size_t declaration, const std::string &symbol);
+    void placeCode(const std::string &symbol, const std::string &section, std::size_t pos);
+    void warnUnusedCodeSections();
     // interruptFns_ is keyed as the table of functions is: the plain name at the global namespace or with C
     // linkage, the namespace before it otherwise - so that N::tick is not ::tick (the review of WP2.3).
     std::string interruptKey(const std::string &name) const {

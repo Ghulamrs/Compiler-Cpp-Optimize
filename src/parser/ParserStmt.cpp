@@ -1782,6 +1782,7 @@ StmtPtr Parser::block(bool functionTry) {
     while (functionTry ? body.empty() : !peek().is("}")) {
         if (peek().kind == TokenKind::End)
             src_.fail(peek().pos, "unclosed '{'");
+        if (codeSectionPragma(true)) continue;
         const std::size_t aliveBefore = alive_.size();
         body.push_back(atDeclarationStart() ? declaration() : statement());
         // **A `try` is not covered by a cleanup region, it answers for
@@ -1845,6 +1846,7 @@ StmtPtr Parser::block(bool functionTry) {
 }
 
 StmtPtr Parser::statement() {
+    while (codeSectionPragma(true)) {}
     std::size_t pos = peek().pos;
     const ReadingAt reading(this, &stmtAt_);
     // An `else if` chain is one statement under another, each arm a level.
