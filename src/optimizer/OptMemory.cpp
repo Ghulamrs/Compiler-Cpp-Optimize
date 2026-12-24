@@ -84,6 +84,10 @@ bool foldOffsets(Stream &s, Flow &f, const Convention &c) {
     f.live(s);
     bool changed = false;
     for (const Block &blk : f.blocks) {
+        // The first fold of a block asks again for the effects of all the rest of it, as every fold did: from then on
+        // each of them is effectsOf its instruction, and a further fold rewrites only its uses. Asked of the whole rest
+        // at every fold, a constructor of 6,144 member initializers - one block, a fold to each - was seven seconds.
+        bool asked = false;
         for (int k = blk.begin; k < blk.end; ++k) {
             if (s[k].kind != Entry::Ins || s[k].dead) continue;
             const Instr &add = s[k].ins;
@@ -94,6 +98,7 @@ bool foldOffsets(Stream &s, Flow &f, const Convention &c) {
             // **Every later use an address, until r is written again or dies**,
             // and nothing reads the flags the add set.
             std::vector<Operand *> uses;
+            std::vector<int> at;            // the instructions the uses are in
             bool ok = true, ended = false, flagsSettled = false;
             for (int j = k + 1; j < blk.end && ok && !ended; ++j) {
                 if (s[j].kind != Entry::Ins || s[j].dead) continue;
@@ -103,7 +108,7 @@ bool foldOffsets(Stream &s, Flow &f, const Convention &c) {
                 if (e.flagsWritten) flagsSettled = true;
                 if (readsAsValue(u, e, r) || e.control || e.opaque) { ok = false; break; }
                 for (Operand *o : {&u.a, &u.b})
-                    if (o->kind == Operand::Memory && o->reg.id == r) uses.push_back(o);
+                    if (o->kind == Operand::Memory && o->reg.id == r) { uses.push_back(o); at.push_back(j); }
                 if (e.writes & bit(r)) ended = true;
             }
             if (!ended && (blk.out.regs & bit(r))) ok = false;
@@ -114,8 +119,13 @@ bool foldOffsets(Stream &s, Flow &f, const Convention &c) {
             }
             if (!ok) continue;
             for (Operand *o : uses) { o->disp += add.a.value; o->hasDisp = true; }
-            for (int j = k + 1; j < blk.end; ++j)
-                if (s[j].kind == Entry::Ins && !s[j].dead) f.effects[j] = effectsOf(s[j].ins, c);
+            if (asked) {
+                for (int j : at) f.effects[j] = effectsOf(s[j].ins, c);
+            } else {
+                for (int j = k + 1; j < blk.end; ++j)
+                    if (s[j].kind == Entry::Ins && !s[j].dead) f.effects[j] = effectsOf(s[j].ins, c);
+                asked = true;
+            }
             s[k].dead = true;
             s[k].ins.homeLost = s[k].ins.home != 0;     // the register no longer holds what -g said (Instr::home)
             changed = true;

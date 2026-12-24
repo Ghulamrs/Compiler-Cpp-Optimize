@@ -3419,16 +3419,24 @@ void renameTemporaries(std::vector<Line> &v) {
         }
         return false;
     };
+    // The stretch is found, and read for its pool, once for the runs in it: a run after another before the same label has
+    // the same stretch and the same pool, unless a line of it was renamed since. Found and read for each run, a switch
+    // of 16,384 labels - one stretch of 49,000 lines, a run to each test - was three minutes of reading.
+    std::size_t from = 0, to = 0;
+    bool renamedSince = false;
     std::size_t i = 0;
     while (i < v.size()) {
         if (!v[i].instr || v[i].verbatim || isBranch(v[i].mnem)) { i++; continue; }
         const std::size_t s = i;
         while (i < v.size() && v[i].instr && !v[i].verbatim && !isBranch(v[i].mnem)) i++;
         const std::size_t e = i;
-        std::size_t from = s, to = e;
-        while (from > 0 && !isLabel(v[from - 1])) from--;
-        while (to < v.size() && !isLabel(v[to])) to++;
-        freeIn(from, to, pool);
+        if (s >= to || renamedSince) {
+            from = s; to = e;
+            while (from > 0 && !isLabel(v[from - 1])) from--;
+            while (to < v.size() && !isLabel(v[to])) to++;
+            freeIn(from, to, pool);
+            renamedSince = false;
+        }
         if (pool[0].empty() && pool[1].empty()) continue;
         // A register of the pool is free again past the last line that reads the value it was given in this run.
         std::map<std::string, std::size_t> busy;
@@ -3481,6 +3489,7 @@ void renameTemporaries(std::vector<Line> &v) {
                 if (o2 != v[k].ops || pred != v[k].pred) v[k] = rebuilt(v[k].mnem, o2, pred);
             }
             busy[f] = w;
+            renamedSince = true;
         }
     }
 }

@@ -990,7 +990,14 @@
 // `a && b && a` returned the first test's result from its first exit (m210/codegen/cg01 and c90's audit\tested_again.c;
 // wrong in 2.10 and c90 1.30, not met by 2.11's schedules, where the guard costs basic_streambuf's xsgetn and xsputn
 // one instruction each). kernels.c and library.cpp are compiled to the code 2.11 wrote, on both targets.
-#define CXX1_VERSION      "2.12"
+// 2.13 (2026-12-23): two compile-time losses, the code written the same (3,880 conformance, kernel and c90 pairs and
+// 2,464 at -O1 compared byte for byte, none different). The C6747 scheduler found the stretch between two labels, and
+// read it for its free registers, once for every straight run in it: a switch of 16,384 labels, one stretch of 49,000
+// lines, was 98 % of a 195-second compile at -O2, now 4.4 seconds (C6xSched.cpp, renameTemporaries; c90 shares it).
+// And folding offsets asked again for the effects of all the rest of a block after every fold: a constructor of 6,144
+// member initialisers was 6.9 seconds on Windows at -O2, now 0.7 (OptMemory.cpp, foldOffsets). Held by the gate's
+// compile-time check since this version.
+#define CXX1_VERSION      "2.13"
 #define CXX1_SEAL_DATE    "22-12-2026"
 #define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 
