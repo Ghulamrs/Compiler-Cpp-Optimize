@@ -1053,6 +1053,8 @@ private:
         ~Bound() { p->unbindTemplateParameters(undo); }
         void release() { p->unbindTemplateParameters(undo); undo.clear(); }
     };
+    bool completeDeduction(const TemplateDecl &decl, std::vector<const Type *> *binding,
+                           std::vector<long long> *values, const Packs *packs, std::string *why);
     // Deduction: the arguments worked out from the call rather than written.
     // Answers false and fills `why` when some parameter cannot be deduced.
     bool deduceTemplateArguments(const TemplateDecl &decl,

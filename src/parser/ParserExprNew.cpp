@@ -684,7 +684,8 @@ const Parser::Signature *Parser::conversionFunction(const Type *from,
                                                     bool allowExplicit) {
     const Type *plain = from->unqualified();
     if (!plain->isStructOrUnion()) return nullptr;
-    if (to != nullptr) instantiateConversionTemplates(plain, to, peek().pos);
+    // Where a number or a pointer is wanted and no one type ([conv]/3: contextually to bool), a template's is bool.
+    instantiateConversionTemplates(plain, to != nullptr ? to : types_.get(Kind::Bool), peek().pos);
 
     // **Walked over the signature table and not over a member list**, because there is no member
     // list: the table is keyed by `Class::name`, so a class's conversions cannot be asked for

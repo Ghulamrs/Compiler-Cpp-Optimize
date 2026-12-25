@@ -3835,6 +3835,13 @@ bool Parser::deduceTemplateArguments(const TemplateDecl &decl,
         (*binding)[i] = pattern[i];
         (*values)[i] = seed[i];
     }
+    return completeDeduction(decl, binding, values, packs, why);
+}
+
+// What deduction left open: [temp.deduct]/5, the defaults of the parameters it did not reach, then the
+// types of the non-type ones - either failing to substitute fails the deduction and no more, /8.
+bool Parser::completeDeduction(const TemplateDecl &decl, std::vector<const Type *> *binding,
+                               std::vector<long long> *values, const Packs *packs, std::string *why) {
     for (std::size_t i = 0; i < binding->size(); i++) {
         // A pack deduced from an expansion was marked in `binding` by its own parameter; the function
         // parameter pack binds through `packs` alone. Neither is a type to leave in the binding.
@@ -6642,10 +6649,16 @@ void Parser::instantiateConversionTemplates(const Type *cls, const Type *to, std
             std::vector<long long> values(mt.params.size(), 0);
             std::string why;
             if (!deduceOne(p, a, &binding, &values, &why)) continue;
-            bool complete = true;
-            for (std::size_t i = 0; i < binding.size(); i++)
-                if (binding[i] == nullptr && mt.params[i].type == nullptr) complete = false;
-            if (!complete) continue;
+            // [temp.deduct]/5, /8: a default template argument, or a parameter's type, that does not substitute
+            // drops this conversion and no more - `typename enable_if<C, int>::type = 0` was an error up to 2.13,
+            // and `class = typename enable_if<C>::type` was never reached.
+            {
+                Bound bound(this);
+                if (!mt.classParams.empty())
+                    bindTemplateParameters(mt.classParams, mt.classBinding, mt.classValues, mt.classPacks, &bound.undo);
+                const Packs none;
+                if (!completeDeduction(mt, &binding, &values, &none, &why)) continue;
+            }
             // Made under the name its replay declares - `operator double *` - the one a conversion is found by.
             {
                 Bound bound(this);
