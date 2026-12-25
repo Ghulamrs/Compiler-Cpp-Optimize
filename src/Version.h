@@ -997,7 +997,16 @@
 // And folding offsets asked again for the effects of all the rest of a block after every fold: a constructor of 6,144
 // member initialisers was 6.9 seconds on Windows at -O2, now 0.7 (OptMemory.cpp, foldOffsets). Held by the gate's
 // compile-time check since this version.
-#define CXX1_VERSION      "2.13"
+// 2.14 (2026-12-25, in GRIDE1): refusals and wrong answers of the front end, each with its cases in conformance
+// m214, clang's answers. An enumeration with no name is a type of its own ([dcl.enum]/1): it was int, which an int
+// passed for, and functions over a typedef's have new names - _Z1f6Colour, ?f@@YAHW4Colour@@@Z - so code that shares
+// them is compiled again. A conversion function template that does not substitute is left out and the others tried.
+// Braced lists are read in a function template's signature. A program's own move, hash or swap is called, not std's
+// template of the name, and a namespace's own function before an outer template; one defined after another namespace's
+// specialization was used is a function of its own; and a class made in a trailing return type leaves the function's
+// default arguments alone, where a std::vector and more parameters were refused. The code of the other cases and of
+// the examples is as 2.13 wrote it, but for unnamed enumerations in five cases and three example files.
+#define CXX1_VERSION      "2.14"
 #define CXX1_SEAL_DATE    "22-12-2026"
 #define CXX1_SEAL_FILE    "cxx1-2.9.dat"
 
