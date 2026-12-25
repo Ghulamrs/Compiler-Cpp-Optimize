@@ -1368,7 +1368,7 @@ ExprPtr Parser::primary(Program *program) {
              (peekAt(1).is("<") && memberTemplateOwner(currentClass_, peek().text) != nullptr) ||
              (!peekAt(1).is("<") && (currentClass_->findMember(peek().text) != nullptr ||
                                      currentClass_->findStaticMember(peek().text) != nullptr)));
-        if (!memberFirst) return templateCall(program);
+        if (!memberFirst && !(peekAt(1).is("(") && functionHidesTemplates(peek().text))) return templateCall(program);
     }
 
     // HUGE_VAL, which a literal could only spell by being out of range.

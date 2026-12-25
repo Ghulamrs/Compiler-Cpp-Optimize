@@ -727,7 +727,8 @@ private:
     }
     // The key a declaration belongs under, a new one where another namespace has the bare name.
     std::string templateKeyFor(const TemplateDecl &decl);
-    bool templateReachable(const TemplateDecl &decl, const std::string &written) const;
+    bool templateReachable(const TemplateDecl &decl, const std::string &written, bool inTemplate = true) const;
+    bool functionHidesTemplates(const std::string &name) const;
     // What an undeclared name's message adds where the C library has a function of it: `memcpy` and its <cstring>.
     static std::string libraryHint(const std::string &name) {
         const bool inStd = name.compare(0, 5, "std::") == 0;

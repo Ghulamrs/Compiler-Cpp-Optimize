@@ -471,10 +471,10 @@ Parser::templateInScope(const std::string &written, const std::string &bare, con
 
 // [basic.lookup.unqual]: a namespace's template is found from inside it, through a using-directive or a
 // using-declaration, or as a base's injected name; a name that is a binding of a template parameter is the parameter.
-bool Parser::templateReachable(const TemplateDecl &decl, const std::string &written) const {
+bool Parser::templateReachable(const TemplateDecl &decl, const std::string &written, bool inTemplate) const {
     if (decl.ns.empty() || decl.ttParam >= 0 || !decl.ownerTag.empty() || written != decl.name) return true;
     // A template's own text was looked up where it was written, and is read from wherever it was asked for.
-    if (!boundTypeParams_.empty() || !boundValueParams_.empty() || !packs_.empty()) return true;
+    if (inTemplate && (!boundTypeParams_.empty() || !boundValueParams_.empty() || !packs_.empty())) return true;
     if (namespacePrefix().compare(0, decl.ns.size(), decl.ns) == 0) return true;
     for (std::size_t depth = namespaceStack_.size() + 1; depth-- > 0; ) {
         std::string prefix;
@@ -508,6 +508,32 @@ bool Parser::templateReachable(const TemplateDecl &decl, const std::string &writ
     for (const Type *c : classStack_)
         if (hasBase(c)) return true;
     return hasBase(currentClass_) || !inlineOwner_.empty();
+}
+
+// An ordinary function lookup finds where no template of its name is found with it: each is another namespace's, which
+// nothing brings here, or an enclosing one's behind the function's own - [basic.lookup.unqual]. `move(4)` and
+// `hash(4)` are the program's, std's included or not.
+bool Parser::functionHidesTemplates(const std::string &name) const {
+    const std::string key = qualifyForLookup(name, &Parser::hasFunctionNamed);
+    const std::vector<std::size_t> *set = overloadsOf(key);
+    bool ordinary = false;
+    if (set != nullptr)
+        for (std::size_t i : *set) ordinary = ordinary || !functions_[i].fromTemplate;
+    if (!ordinary) return false;
+    const std::string ns = key.substr(0, key.size() - name.size());
+    const bool nearest = !ns.empty() && namespacePrefix().compare(0, ns.size(), ns) == 0 &&
+                         templateUsing_.count(ns + name) == 0;
+    const auto found = [&](const TemplateDecl &d) {
+        if (nearest && d.ns.size() < ns.size() && ns.compare(0, d.ns.size(), d.ns) == 0) return false;
+        return templateReachable(d, name, false);
+    };
+    const auto entry = findTemplate(name);
+    if (entry != templates_.end() && found(entry->second)) return false;
+    const auto fns = fnTemplates_.find(name);
+    if (fns != fnTemplates_.end())
+        for (const TemplateDecl &d : fns->second)
+            if (found(d)) return false;
+    return true;
 }
 
 // [namespace.qual]: `k::Box` is k's, or what k's using-declarations and inline namespaces bring in.
