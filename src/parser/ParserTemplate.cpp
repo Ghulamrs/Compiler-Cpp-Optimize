@@ -918,6 +918,8 @@ bool Parser::skipTemplatedDefinition(bool *sawInit, bool *sawParen) {
         if (depth == 0 && parens == 0 && peek().is("=")) initialiser = true;
         if (sawInit != nullptr && depth == 0 && peek().is("=")) *sawInit = true;
         if (sawParen != nullptr && depth == 0 && peek().is("(")) *sawParen = true;
+        // Braces inside parentheses are a list too, `-> decltype(f({v.exact()}))`, and are stepped over whole.
+        if (depth == 0 && parens > 0 && peek().is("{")) { at_ = groupCloseAt(at_) + 1; continue; }
         // Braces after that `=` are a list, `C<T>::arr[2] = { 1, 2 };`, and no body.
         if (peek().is("{")) { depth++; body = body || !initialiser; at_++; continue; }
         if (peek().is("}")) {

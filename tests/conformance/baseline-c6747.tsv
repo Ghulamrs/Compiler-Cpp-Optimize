@@ -2161,3 +2161,5 @@ m214	traits	tr01_enumerations_are_enumerations_to_the_traits	pass	pass	pass
 m214	convtmpl	ct01_conversion_templates_that_do_not_substitute	pass	pass	pass
 m214	convtmplneg	cn01_no_conversion_template_substitutes	refused	refused	refused
 m214	convtmplneg	cn02_two_conversion_templates_substitute	refused	refused	refused
+m214	sigbrace	sb01_braced_lists_in_a_signature	pass	pass	pass
+m214	sigbraceneg	sn01_a_braced_list_that_does_not_fit	refused	refused	refused

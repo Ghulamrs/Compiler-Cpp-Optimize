@@ -2384,6 +2384,7 @@ private:
     const DepExpr *depPostfix(bool angle);
     const DepExpr *depPrimary(bool angle);
     const DepExpr *depCast(const Type *to);
+    const DepExpr *depInitializer();
     const DepExpr *depNode(DepExpr e);
     void depRefuse(std::size_t pos, const std::string &what);
     std::string depText(std::size_t from, std::size_t to) const;

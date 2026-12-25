@@ -218,7 +218,7 @@ const DepExpr *Parser::depPostfix(bool angle) {
             n.op = DepExpr::Call;
             n.kids = { e };
             while (!consume(")")) {
-                n.kids.push_back(dependentExpression(false, false));
+                n.kids.push_back(depInitializer());
                 // `std::forward<A>(a)...`, [temp.variadic]/4: the argument repeated for each member.
                 if (consume("...")) {
                     DepExpr x;
@@ -247,10 +247,33 @@ const DepExpr *Parser::depPostfix(bool angle) {
     }
 }
 
+// An initializer-clause, [dcl.init]/1: an expression, or `{a, {b}, c...}` - a list of them, [dcl.init.list].
+const DepExpr *Parser::depInitializer() {
+    if (!consume("{")) return dependentExpression(false, false);
+    DepExpr n;
+    n.op = DepExpr::BracedList;
+    while (!consume("}")) {
+        n.kids.push_back(depInitializer());
+        if (consume("...")) {
+            DepExpr x;
+            x.op = DepExpr::PackExpansion;
+            x.kids = { n.kids.back() };
+            n.kids.back() = depNode(x);
+        }
+        if (!peek().is("}")) expect(",");
+    }
+    return depNode(n);
+}
+
 // `T(x)` and `T(1, 2)` and `T()`: `cv <type> <e>` for one argument, `cv <type> _ <e>... E` else.
+// `T{x}`, `T{1, 2}` and `T{}` are the list under its type.
 const DepExpr *Parser::depCast(const Type *to) {
-    const std::size_t pos = peek().pos;
-    if (peek().is("{")) depRefuse(pos, "a braced functional cast");
+    if (peek().is("{")) {
+        DepExpr n = *depInitializer();
+        n.op = DepExpr::BracedCast;
+        n.type = to;
+        return depNode(n);
+    }
     expect("(");
     DepExpr n;
     n.type = to;

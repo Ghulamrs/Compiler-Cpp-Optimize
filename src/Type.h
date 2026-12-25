@@ -75,7 +75,9 @@ struct DepExpr {
         QualifiedName,      // `sr <scope>... E <name> [I <targs> E]`: an overloaded or template function named qualified
         TypeTrait,          // `u <name> <targs> E`: a type-trait built-in of the parameters, `name` its spelling
         PackExpansion,      // `sp <kid>`: `f(std::forward<A>(a)...)`'s argument, one expression per member
-        ScopedMember        // `sr <levels> E <name>`: `std::is_integral<T>::value`, `type` the dependent member
+        ScopedMember,       // `sr <levels> E <name>`: `std::is_integral<T>::value`, `type` the dependent member
+        BracedList,         // `il <kids> E`: `{a, b}` as an argument or an element
+        BracedCast          // `tl <type> <kids> E`: `T{a, b}`
     };
     Op op = Literal;
     std::string code;

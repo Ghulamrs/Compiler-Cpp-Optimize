@@ -652,6 +652,15 @@ public:
             out += 'E';
             return;
         case DepExpr::PackExpansion: out += "sp"; expression(e->kids[0]); return;
+        // Measured: `f({v.exact()})` is `cl1filcldtfp_5exactEEE`, `f4({})` `...ilEE`, a list in a list `ilil...EE`;
+        // `P{v.exact()}` is `tl1Pcldtfp_5exactEE`, `int{}` `tliE`.
+        case DepExpr::BracedList:
+        case DepExpr::BracedCast:
+            out += e->op == DepExpr::BracedList ? "il" : "tl";
+            if (e->op == DepExpr::BracedCast) type(e->type);
+            for (const DepExpr *k : e->kids) expression(k);
+            out += 'E';
+            return;
         // Measured: `std::is_integral<T>::value` is `sr3std11is_integralIT_EE5valueE` inside its `X...E`.
         case DepExpr::ScopedMember: {
             const Type *owner = e->type->pointee();
