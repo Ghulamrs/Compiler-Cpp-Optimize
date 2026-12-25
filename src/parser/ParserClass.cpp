@@ -6153,14 +6153,15 @@ Parser::lookupSignature(const std::string &name,
                           ? name
                           : qualifyForLookup(instantiationName(name),
                                              &Parser::hasFunctionNamed);
-    // The namespace's own function before one an inline namespace put under its name.
+    // The namespace's own function before one an inline namespace put under its name, and either before a
+    // specialization: `int move(int a) { }` after n::move<int> was made is no definition of that one.
+    const bool ordinary = key.find('<') == std::string::npos;
     if (const std::vector<std::size_t> *set = overloadsOf(key)) {
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
             for (std::size_t k = 0; k < set->size(); k++) {
                 const Signature &f = functions_[(*set)[k]];
-                if ((!f.fromTemplate && f.name != key) == (pass == 1) && f.variadic == variadic &&
-                    sameParameters(f.params, params))
-                    return f;
+                const int rank = f.fromTemplate ? (ordinary ? 2 : 0) : f.name != key ? 1 : 0;
+                if (rank == pass && f.variadic == variadic && sameParameters(f.params, params)) return f;
             }
     }
     src_.fail(pos, "'" + name + "' was not declared - a prototype must come first" + libraryHint(name));
