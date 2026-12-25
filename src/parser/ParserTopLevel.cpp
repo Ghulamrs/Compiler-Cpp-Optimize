@@ -2861,7 +2861,15 @@ const Type *Parser::readTrailingReturn(std::size_t paramsOpen) {
     if (paramsOpen != 0) declareParametersAt(paramsOpen);
     at_ = typeAt;
     StorageClass rsc;
+    // The type may instantiate a class, whose members' lists are not this function's: its own stand.
+    const std::vector<std::size_t> defaults = pendingDefaults_;
+    const std::vector<const Type *> written = writtenParams_, writtenFor = writtenFor_;
+    const std::size_t defaultsAt = pendingDefaultsAt_;
     const Type *returns = typeIdDeclarator(specifiers(&rsc));
+    pendingDefaults_ = defaults;
+    pendingDefaultsAt_ = defaultsAt;
+    writtenParams_ = written;
+    writtenFor_ = writtenFor;
     if (paramsOpen != 0) {
         locals_.resize(scopeStarts_.back());
         scopeStarts_.pop_back();
