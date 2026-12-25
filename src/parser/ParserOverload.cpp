@@ -116,6 +116,13 @@ ExprPtr Parser::baseSubobject(ExprPtr e, const Type *base) const {
 
 ExprPtr Parser::convert(ExprPtr e, const Type *to, bool allowExplicit) const {
     if (e->type() == to) return e;
+    // An enumerator of an enumeration written with no name, read as its integer, is that constant and no cast of
+    // one - the code it gave when such an enumeration was that integer.
+    if (e->type() != nullptr && e->type()->isEnumeration() && e->type()->unnamedIndex() >= 0 &&
+        to == types_.get(e->type()->kind()) && dynamic_cast<const Num *>(e.get()) != nullptr) {
+        e->setType(to);
+        return e;
+    }
     // A scoped enumeration converts only by a cast, in either direction - [dcl.enum]/10, [expr.static.cast]/9.
     if (!allowExplicit && e->type() != nullptr && e->type()->unqualified() != to->unqualified() &&
         (e->type()->isScopedEnumeration() || to->isScopedEnumeration()) && !to->isReference())

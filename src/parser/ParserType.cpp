@@ -227,6 +227,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
 
     Type *type = tag.empty() ? types_.anonymousStruct(kind)
                              : types_.structType(kind, tag);
+    if (tag.empty() && within != nullptr && currentFunction_.empty()) type->takeUnnamedMember(within);
     if (!specializationOf.empty()) {
         type->setLocalName(tag);
         type->setSpecialization(specializationOf, instantiatingArgs_);
@@ -1214,7 +1215,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                     src_.fail(td.pos, "this typedef names nothing");
                 declareTypeName(tag + "::" + td.name, td.type);
                 memberTypeAccess_[tag + "::" + td.name] = access;
-                if (definesClass && td.type->tag().empty()) td.type->nameForLinkage(tag + "::" + td.name, td.name, type, false);
+                if (definesClass) td.type->nameForLinkage(tag + "::" + td.name, td.name, type, false);
             } while (consume(","));
             expect(";");
             continue;
@@ -2066,7 +2067,8 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
 
 bool Parser::typedefDefinesClass(std::size_t from, std::size_t to) const {
     for (std::size_t i = from; i < to && i < tokens_.size(); i++) {
-        if (!tokens_[i].is("struct") && !tokens_[i].is("class") && !tokens_[i].is("union")) continue;
+        if (!tokens_[i].is("struct") && !tokens_[i].is("class") && !tokens_[i].is("union") && !tokens_[i].is("enum"))
+            continue;
         std::size_t k = i + 1;
         // Attributes and `alignas(...)` may stand between the class-key and the body.
         for (;;) {
@@ -2193,9 +2195,13 @@ const Type *Parser::enumSpecifier() {
         // and mangled through the class, a specialization's `?$Box@H@` included (1.29)
         if (within != nullptr) self->setEnumScope(within);
         declareTypeName(prefix + tag, self);
+    } else if (peek().is("{")) {
+        // [dcl.enum]/1: one with no name is a type of its own as well, named at its '}'.
+        self = types_.unnamedEnum(underlying != nullptr ? underlying->kind() : Kind::Int);
+        if (underlying != nullptr) self->setFixedUnderlying();
     }
     // [dcl.enum]/5: an enumerator has its enumeration's type once the enum is complete, so
-    // `colour c = RED` is a copy and `colour c = 1` is not. An unnamed one keeps its integer.
+    // `colour c = RED` is a copy and `colour c = 1` is not.
     const Type *valueType = self != nullptr ? self : underlying;
     const Type *narrowAs = underlying != nullptr ? underlying : types_.intType();
 
@@ -2224,6 +2230,7 @@ const Type *Parser::enumSpecifier() {
     std::vector<std::size_t> made;
     long long next = 0;
     const std::size_t first = enums_.size();
+    const std::string firstName = peek().kind == TokenKind::Ident ? peek().text : std::string();
     while (!peek().is("}")) {
         std::size_t npos = peek().pos;
         std::string name = expectIdent("an enumerator");
@@ -2276,6 +2283,20 @@ const Type *Parser::enumSpecifier() {
     }
     for (std::size_t i = 0; i < made.size(); i++) enums_[made[i]].type = valueType;
     if (enums_.empty()) src_.fail(pos, "enum has no enumerators");
+    if (tag.empty()) {
+        // cl's names: `<unnamed-type-x>` after the first declarator, else `<unnamed-enum-A>` after the first
+        // enumerator. In a block neither is the only one of its spelling, and the count tells them apart.
+        std::size_t k = 0;
+        while (peekAt(k).is("*") || peekAt(k).is("&") || peekAt(k).is("&&") || peekAt(k).is("const") ||
+               peekAt(k).is("volatile") || peekAt(k).is("("))
+            k++;
+        const bool inBlock = within == nullptr && !currentFunction_.empty();
+        const int index = unnamedTypes_++;
+        self->nameUnnamedEnumeration(prefix + (peekAt(k).kind == TokenKind::Ident ? "<unnamed-type-" + peekAt(k).text
+                                                                                  : "<unnamed-enum-" + firstName) +
+                                         (inBlock ? "-" + std::to_string(index) : std::string()) + ">",
+                                     index, inBlock ? nullptr : within);
+    }
     return valueType != nullptr ? valueType : types_.intType();
 }
 
@@ -2292,12 +2313,16 @@ ExprPtr Parser::enumeratorThroughEnum() {
     }
     if (found == nullptr) return nullptr;
     const std::string name = peekAt(took + 1).text;
+    // An enumeration a typedef named has no `E::a` key of its own: its enumerators are asked.
     const auto it = enumIndex_.find(found->enumTag() + "::" + name);
-    if (it == enumIndex_.end())
+    const std::pair<std::string, long long> *own = nullptr;
+    for (const std::pair<std::string, long long> &e : found->enumerators())
+        if (it == enumIndex_.end() && e.first == name) own = &e;
+    if (it == enumIndex_.end() && own == nullptr)
         src_.fail(peekAt(took + 1).pos, "'" + name + "' is not an enumerator of '" +
                                         found->enumTag() + "'");
     at_ += took + 2;
-    ExprPtr n(new Num(enums_[it->second].value));
+    ExprPtr n(new Num(own != nullptr ? own->second : enums_[it->second].value));
     n->setType(found);
     return n;
 }

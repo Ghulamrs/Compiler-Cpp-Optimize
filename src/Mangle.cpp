@@ -800,7 +800,30 @@ private:
     // **An enumeration is spelled exactly as a class is** - measured: `void a(Colour)` is
     // `_Z1a6Colour`, `void b(cc::BinaryOp)` is `_Z1bN2cc8BinaryOpE` with the `N...E` for the same
     // reason, and the whole name is a substitution candidate so `d(Colour, Colour)` is `6ColourS_`.
+    // **One written with no name is spelled through its class**, the class a candidate as for a nested class:
+    // `Ut_`, `Ut0_` ... by its place among the class's unnamed members, or the name a typedef gave it - measured,
+    // `_Z2ttIN1SUt0_EEiT_`, `_ZN1S1hENS_2SEE`, `_ZN2TrIiE1hENS0_2XYE`. With no class and no name it is `$_N`,
+    // and has no linkage beyond this unit.
     void enumeration(const Type *t) {
+        if (t->unnamedIndex() >= 0 && (t->enumScope() != nullptr || t->isUnnamedEnumeration())) {
+            if (t->enumScope() == nullptr) {
+                const std::string n = "$_" + std::to_string(t->unnamedIndex());
+                out += std::to_string(n.size()) + n;
+            } else {
+                out += 'N';
+                prefix(t->enumScope(), std::string());
+                if (t->isUnnamedEnumeration()) {
+                    out += "Ut";
+                    if (t->unnamedMember() > 0) out += std::to_string(t->unnamedMember() - 1);
+                    out += '_';
+                } else {
+                    out += std::to_string(t->localName().size()) + t->localName();
+                }
+                out += 'E';
+            }
+            subs_.push_back(Sub{ t, std::string() });
+            return;
+        }
         const std::vector<std::string> parts = scopeComponents(t->enumTag());
         const bool nested = parts.size() > 1;
         if (nested) out += 'N';

@@ -381,7 +381,7 @@ void Parser::topLevel(Program &program) {
                                       td.type->describe() + "'");
             typedefIndex_[key] = typedefs_.size();
             typedefs_.push_back(TypedefName{ key, td.type });
-            if (definesClass && td.type->tag().empty()) td.type->nameForLinkage(key, td.name, nullptr, key != td.name);
+            if (definesClass) td.type->nameForLinkage(key, td.name, nullptr, key != td.name);
         } while (consume(","));
         expect(";");
         return;
@@ -2494,7 +2494,8 @@ void Parser::topLevel(Program &program) {
     localTypes_.clear();
     // **`static` on a member says which member, not which linkage.** [basic.link]/8: one named through an
     // unnamed class - `sz<decltype(anon_s)>` - has none outside this unit, its symbol another unit's too.
-    bool unnamedArgument = definedSymbol.find("<unnamed-type-") != std::string::npos;
+    bool unnamedArgument = definedSymbol.find("<unnamed-type-") != std::string::npos ||
+                           definedSymbol.find("<unnamed-enum-") != std::string::npos;
     for (std::size_t i = 1; i + 2 < definedSymbol.size() && !unnamedArgument; i++)
         unnamedArgument = definedSymbol[i] == '$' && definedSymbol[i + 1] == '_' &&
                           definedSymbol[i - 1] >= '0' && definedSymbol[i - 1] <= '9' &&

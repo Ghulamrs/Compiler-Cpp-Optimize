@@ -291,11 +291,21 @@ public:
     const std::string &tag() const { return cls().tag_; }
     // [dcl.typedef]/9: an unnamed class first named by a typedef has that name for linkage.
     // `name` is the qualified key, `local` the typedef's own name; a class or a namespace around it is set too.
+    // An unnamed enumeration likewise: its made-up tag gives way, and the number it took in its class goes back.
     void nameForLinkage(const std::string &name, const std::string &local, const Type *in, bool inNamespace) const {
         Type &c = const_cast<Type &>(cls());
-        if (!c.tag_.empty() || (c.kind_ != Kind::Struct && c.kind_ != Kind::Union)) return;
+        const bool unnamedEnum = c.isUnnamedEnumeration();
+        if (!unnamedEnum && (!c.tag_.empty() || (c.kind_ != Kind::Struct && c.kind_ != Kind::Union))) return;
+        if (in != nullptr && c.unnamedMember_ >= 0 && c.unnamedMember_ + 1 == in->cls().unnamedMembers_)
+            const_cast<Type &>(in->cls()).unnamedMembers_--;
+        c.unnamedMember_ = -1;
         c.tag_ = name;
         c.local_ = local;
+        if (unnamedEnum) {
+            c.unnamed_.clear();
+            if (in != nullptr) c.displayTag_ = in->displayTag() + "::" + local;
+            return;
+        }
         if (in != nullptr && c.enclosing_ == nullptr) c.enclosing_ = in;
         if (inNamespace) c.inNamespace_ = true;
     }
@@ -310,6 +320,22 @@ public:
         if (!c.tag_.empty() || !c.unnamed_.empty()) return;
         c.unnamed_ = scopedName;
         c.unnamedIndex_ = index;
+    }
+
+    // **An unnamed enumeration no typedef names for linkage** ([dcl.enum]/1: a type of its own all the same).
+    // Its tag is cl's `<unnamed-type-x>` after its first declarator, or `<unnamed-enum-A>` after its first
+    // enumerator, under its scope; Itanium writes `$_N`, and `Ut_`, `Ut0_` ... by its place among its class's
+    // unnamed members (unnamedMember), which unnamed classes and anonymous unions take a number of too.
+    bool isUnnamedEnumeration() const { return isEnumeration() && !cls().unnamed_.empty(); }
+    int unnamedMember() const { return cls().unnamedMember_; }
+    void takeUnnamedMember(const Type *in) { unnamedMember_ = const_cast<Type &>(in->cls()).unnamedMembers_++; }
+    void nameUnnamedEnumeration(const std::string &scopedName, int index, const Type *in) {
+        tag_ = unnamed_ = scopedName;
+        unnamedIndex_ = index;
+        if (in == nullptr) return;
+        enumScope_ = in;
+        displayTag_ = in->displayTag() + scopedName.substr(in->tag().size());
+        takeUnnamedMember(in);
     }
 
     // `class X` and `struct X` build the same kind of type and differ only in the
@@ -343,8 +369,8 @@ public:
     // A class made by instantiating a class template. The name and arguments
     // are kept because the tag - "Box<int,3>" - is the parser's key and not
     // anything a linker has ever seen.
-    const std::string &enumTag() const { return tag_; }
-    bool isEnumeration() const { return isInteger() && !tag_.empty(); }
+    const std::string &enumTag() const { return cls().tag_; }
+    bool isEnumeration() const { return isInteger() && !cls().tag_.empty(); }
     bool isSpecialization() const { return !cls().templateName_.empty() && !cls().templateNameOnly_; }
     const std::string &templateName() const { return cls().templateName_; }
     // **A stand-in for a template's name and nothing else** - what a template template parameter is bound
@@ -618,6 +644,8 @@ private:
     std::string localOwner_;
     std::string unnamed_;
     int unnamedIndex_ = -1;
+    int unnamedMember_ = -1;
+    int unnamedMembers_ = 0;
     bool inNamespace_ = false;
     std::string displayTag_;
     const Type *enumScope_ = nullptr;
@@ -706,6 +734,8 @@ public:
     // **An enumeration, which is an `int` that remembers its name.**
     Type *enumType(const std::string &tag, Kind underlying = Kind::Int);
     Type *anonymousStruct(Kind kind);
+    // One with no tag: a type of its own each time, named once its body is read (nameUnnamedEnumeration).
+    Type *unnamedEnum(Kind underlying);
 
     const Type *voidType() const   { return get(Kind::Void); }
     const Type *intType() const    { return get(Kind::Int); }
@@ -715,6 +745,7 @@ public:
 private:
     std::vector<Type> types_;
     std::vector<Type *> derived_;
+    std::vector<Type *> taggedEnums_;
     std::vector<DepExpr *> exprs_;
 };
 

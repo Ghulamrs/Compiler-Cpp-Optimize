@@ -490,10 +490,17 @@ const Type *TypeTable::templateNameType(const std::string &name, const std::stri
 }
 
 Type *TypeTable::enumType(const std::string &tag, Kind underlying) {
-    for (Type *d : derived_)
-        if (d->unqual_ == nullptr && d->isEnumeration() && d->tag_ == tag) return d;
+    for (Type *d : taggedEnums_)
+        if (d->tag_ == tag) return d;
     Type *t = new Type(underlying);
     t->tag_ = tag;
+    derived_.push_back(t);
+    taggedEnums_.push_back(t);
+    return t;
+}
+
+Type *TypeTable::unnamedEnum(Kind underlying) {
+    Type *t = new Type(underlying);
     derived_.push_back(t);
     return t;
 }
