@@ -25,9 +25,8 @@ WHICH=${1:-all}
 KEY=${CXX1_LINUX_KEY:-$HOME/Documents/Claude/myMorningWalk.pem}
 LINUX=${CXX1_LINUX:-ec2-user@52.202.164.123}
 WINDOWS=${WINDOWS_BOX:-winride}
-# The Windows box's folder that belongs to this compiler and nothing else (WINDOWS_WORK names another):
-# winride's since 2026-12-13, where it had been the old box's C:\Users\GRA\work. A run's trees go in one
-# folder there that it makes and removes, $BOX (tools/box-scratch.sh).
+# The Windows box's shared folder, where asm6x and TI's libraries stand (WINDOWS_WORK names another). A run's
+# trees do not go there but in one folder that it makes and removes, $BOX (tools/box-scratch.sh).
 WINWORK=${WINDOWS_WORK:-'C:\Users\buildingRide\work'}
 . "$ROOT/tools/box-scratch.sh"
 # The workspace holding TI/ and Windows/: two levels up as it was under Compilers/, or one since 2026-10-18 -

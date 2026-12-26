@@ -1,6 +1,7 @@
 # box-scratch.sh - sourced by the tools that run something on the Windows or the Linux box. One folder per run
 # there, named for the tree, the tool and the time, OWNER.txt inside saying whose it is; everything the run puts
-# on the box goes in it, and it goes when the run ends, pass or fail.
+# on the box goes in it, and it goes when the run ends, pass or fail. All of them are made in GRIDE1-Claude, the
+# one folder on each box for this tree's work, which no other project uses.
 #
 #   box_open <tool>    makes it on $WINDOWS: $BOX with backslashes for cmd, $BOXF with forward ones for scp
 #   box_close          removes it; one that will not go is named on stderr. KEEP_BOX=1 keeps it, and says so
@@ -8,8 +9,9 @@
 #
 #   lin_open, lin_close: the same on $LINUX, with $LBOX a path from its home folder
 #
-# WINDOWS_WORK names another place to make the Windows one in.
-BOXWORK=${WINDOWS_WORK:-'C:\Users\buildingRide\work'}
+# BOX_HOME and LIN_HOME name another place to make them in.
+BOXWORK=${BOX_HOME:-'C:\Users\buildingRide\GRIDE1-Claude'}
+LINWORK=${LIN_HOME:-GRIDE1-Claude}
 BOX=""; BOXF=""; LBOX=""
 
 box_ssh() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$WINDOWS" "$@" < /dev/null; }
@@ -39,7 +41,7 @@ box_name() {
 box_find() {
     box_name "$1" "$2"
     box_ssh "if exist \"$BOX\\OWNER.txt\" (exit 0) else (exit 1)" && return 0
-    echo "$1: no $BOX on $WINDOWS" >&2; BOX=""; return 1
+    printf '%s\n' "$1: no $BOX on $WINDOWS" >&2; BOX=""; return 1
 }
 
 # box_open <tool> [<stamp>]
@@ -50,10 +52,10 @@ box_open() {
     box_owner "$1" | awk '{ printf "%s\r\n", $0 }' > "$_note"
     # an existing folder of the name is some other run's, and mkdir fails on it
     if ! box_ssh "mkdir \"$BOX\"" > /dev/null 2>&1; then
-        rm -f "$_note"; echo "$1: cannot make $BOX on $WINDOWS" >&2; BOX=""; return 1
+        rm -f "$_note"; printf '%s\n' "$1: cannot make $BOX on $WINDOWS" >&2; BOX=""; return 1
     fi
     scp -q -o BatchMode=yes "$_note" "$WINDOWS:$BOXF/OWNER.txt" && { rm -f "$_note"; return 0; }
-    rm -f "$_note"; echo "$1: cannot write $BOX\\OWNER.txt on $WINDOWS" >&2; box_close; return 1
+    rm -f "$_note"; printf '%s\n' "$1: cannot write $BOX\\OWNER.txt on $WINDOWS" >&2; box_close; return 1
 }
 
 box_kept() {
@@ -72,9 +74,9 @@ box_close() {
 }
 
 lin_open() {
-    LBOX=$(box_kind "$1")-$(box_stamp)
-    box_old "$1" "$LINUX" "$(lin_ssh "ls -d $(box_kind "$1")-* 2>/dev/null" < /dev/null)"
-    box_owner "$1" | lin_ssh "mkdir $LBOX && cat > $LBOX/OWNER.txt" && return 0
+    LBOX=$LINWORK/$(box_kind "$1")-$(box_stamp)
+    box_old "$1" "$LINUX" "$(lin_ssh "ls -d $LINWORK/$(box_kind "$1")-* 2>/dev/null" < /dev/null)"
+    box_owner "$1" | lin_ssh "mkdir -p $LINWORK && mkdir $LBOX && cat > $LBOX/OWNER.txt" && return 0
     echo "$1: cannot make ~/$LBOX on $LINUX" >&2; LBOX=""; return 1
 }
 
