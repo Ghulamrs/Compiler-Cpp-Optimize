@@ -713,6 +713,7 @@ public:
     int frameAlign() const { return frameAlign_; }
     void setFrameAlign(int a) { frameAlign_ = a; }
     bool isStatic() const { return isStatic_; }
+    void setStatic() { isStatic_ = true; isInline_ = false; }
     int sretSlot() const { return sretSlot_; }
     bool isVariadic() const { return variadic_; }
 

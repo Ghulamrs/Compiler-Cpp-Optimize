@@ -2751,6 +2751,7 @@ Program Parser::parse() {
         if (a != frameAligns_.end()) f.setFrameAlign(a->second);
     }
     pruneUnusedInline(program);
+    keepUnitsOwn(program);
     program.cregisterGets = cregisterGets_;
     program.cregisterSets = cregisterSets_;
     return program;

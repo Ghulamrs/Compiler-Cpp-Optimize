@@ -1013,6 +1013,8 @@ private:
 
 // -------------------------------------------------------------- Microsoft
 
+thread_local std::string unnamedNamespace = "_GLOBAL__N_1";   // each file is compiled on one thread
+
 class Microsoft : public Mangler {
 public:
     // `G` for `&` and `H` for `&&`, after the `E` and before the cv - measured with clang.
@@ -1443,7 +1445,8 @@ private:
     // Names repeat by index, the function's own name being the first in the table,
     // and **a back-reference digit replaces the whole component, its '@' included**
     // - clang writes AEBV1@@Z where digit-plus-'@' would give V1@@. Measured.
-    void pushName(const std::string &n) {
+    void pushName(const std::string &written) {
+        const std::string n = written == "_GLOBAL__N_1" ? unnamedNamespace : written;
         for (std::size_t i = 0; i < names_.size(); i++)
             if (names_[i] == n) { out += static_cast<char>('0' + i); return; }
         if (names_.size() < 10) names_.push_back(n);
@@ -1676,7 +1679,10 @@ std::string vtableSymbol(const std::string &tag, bool microsoft) {
     const std::vector<std::string> parts = scopeComponents(tag);
     if (microsoft) {
         std::string out = "??_7";
-        for (std::size_t i = parts.size(); i-- > 0; ) { out += parts[i]; out += '@'; }
+        for (std::size_t i = parts.size(); i-- > 0; ) {
+            out += parts[i] == "_GLOBAL__N_1" ? unnamedNamespace : parts[i];
+            out += '@';
+        }
         return out + "@6B@";
     }
     return "_ZTV" + itaniumClassNameString(tag);   // the St abbreviation included
@@ -1706,6 +1712,10 @@ static std::string msTagComponents(const std::string &tag) {
     }
     std::string out;
     for (std::size_t i = parts.size(); i-- > 0; ) { out += parts[i]; out += '@'; }
+    // In a template's arguments too.
+    const std::string unnamed = "_GLOBAL__N_1";
+    for (std::string::size_type at = 0; (at = out.find(unnamed, at)) != std::string::npos; at += unnamedNamespace.size())
+        out.replace(at, unnamed.size(), unnamedNamespace);
     return out;
 }
 
@@ -2405,4 +2415,12 @@ bool microsoftDataName(const std::string &name, const Type *t,
     if (!m.ok) { *problem = m.problem; return false; }
     *out = m.out;
     return true;
+}
+
+void nameUnnamedNamespaceAfter(const std::string &path) {
+    unsigned hash = 2166136261u;
+    for (std::string::size_type i = 0; i < path.size(); i++)
+        hash = (hash ^ static_cast<unsigned char>(path[i])) * 16777619u;
+    unnamedNamespace = "?A0x";
+    for (int shift = 28; shift >= 0; shift -= 4) unnamedNamespace += "0123456789ABCDEF"[(hash >> shift) & 15u];
 }

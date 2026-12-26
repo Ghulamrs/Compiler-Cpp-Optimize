@@ -684,6 +684,7 @@ private:
     // Inline functions the program wrote, emitted where defined and dropped at the end unless odr-used.
     std::set<std::string> discardableInline_;
     void pruneUnusedInline(Program &program);
+    void keepUnitsOwn(Program &program);
     bool isMemberTemplate(const Type *obj, const std::string &name) const {
         return obj != nullptr &&
                memberTemplates_.count(obj->unqualified()->tag() + "::" + name) != 0;

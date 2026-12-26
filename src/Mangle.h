@@ -11,6 +11,10 @@
 bool itaniumFunctionName(const std::string &name, const Type *fn, bool internal,
                          std::string *out, std::string *problem);
 
+// The file being compiled, by its full path: in a Microsoft name its unnamed namespace is `?A0x` and eight digits
+// of it, as cl writes, so that no two files' classes are one to the linker or to the run-time's matching by name.
+void nameUnnamedNamespaceAfter(const std::string &path);
+
 // TemplateArg lives in Type.h: a specialization carries its arguments.
 
 // A function template specialization, where the two ABIs want different things.

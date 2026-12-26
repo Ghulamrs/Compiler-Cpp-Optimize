@@ -1537,6 +1537,8 @@ bool Driver::compile(const Job &job) {
     auto t2 = Clock::now();
 
     const std::vector<Token> probeTokens = tokens;
+    const bool isRooted = job.input[0] == '/' || job.input[0] == '\\' || (job.input.size() > 1 && job.input[1] == ':');
+    nameUnnamedNamespaceAfter(isRooted ? job.input : workingDirectory() + "/" + job.input);
     src.setSystemDirectories(systemPath_);
     Parser parser(src, std::move(tokens), types, target, backend_->abi());
     Program program;

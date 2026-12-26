@@ -5353,6 +5353,42 @@ void Parser::pruneUnusedInline(Program &program) {
     program.rtti.swap(rtti);
 }
 
+// **What belongs to an unnamed namespace, or to a function of internal linkage, is this unit's own** -
+// [basic.link]/4, /8: a class's members, implicit ones and tables, and a template made over such a class.
+// Another unit's have the same names, so a weak one was folded with them and a plain one defined twice.
+void Parser::keepUnitsOwn(Program &program) {
+    const bool microsoft = target_.microsoftNames();
+    std::vector<std::string> within;       // how a name spells what is local to an internal function
+    for (const Function &f : program.functions) {
+        if (!f.isStatic()) continue;
+        const std::string &s = f.symbol();
+        if (microsoft) within.push_back("?1?" + (s[0] == '?' ? s : "?" + s + "@@9"));
+        else if (s.compare(0, 2, "_Z") == 0) within.push_back("Z" + s.substr(2) + "E");
+        else within.push_back("Z" + std::to_string(s.size()) + s + "E");
+    }
+    const auto isOwn = [&](const std::string &s) {
+        if (s.find(microsoft ? "?A0x" : "12_GLOBAL__N_1") != std::string::npos) return true;
+        if (microsoft ? s.find("?1?") == std::string::npos
+                      : s.compare(0, 2, "_Z") != 0 || s.find('Z', 2) == std::string::npos)
+            return false;
+        for (const std::string &w : within)
+            if (s.find(w) != std::string::npos) return true;
+        return false;
+    };
+    for (Function &f : program.functions)
+        if (!f.isStatic() && isOwn(f.symbol())) f.setStatic();
+    for (Global &g : program.globals) {
+        if (g.isStatic || !isOwn(g.symbol)) continue;
+        g.isStatic = true;
+        g.isInline = false;
+        if (g.symbol.compare(0, 4, "_ZTS") != 0) continue;
+        // `*` in front of the name, as g++ has it: the run-time compares this type by address, not by name.
+        for (GlobalPiece &p : g.init) p.offset++;
+        g.init.insert(g.init.begin(), GlobalPiece{ 0, 1, '*', std::string() });
+        g.type = types_.arrayOf(types_.get(Kind::Char), g.type->length() + 1);
+    }
+}
+
 // **To a fixed point, because a body can be what first calls another.** Giving
 // Owner its constructor is what calls Held's, and Held's may not have been
 // wanted by anything the program wrote.

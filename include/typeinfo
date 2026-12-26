@@ -50,12 +50,14 @@ public:
     }
     unsigned long long hash_code() const noexcept { return __std_type_info_hash(&_Data); }
 #else
-    const char *name() const noexcept { return __name; }
+    // `*` stands before the name of a type of one file's own, an unnamed namespace's: such a type is itself alone.
+    const char *name() const noexcept { return __name[0] == '*' ? __name + 1 : __name; }
     bool operator==(const type_info &other) const noexcept {
-        return __name == other.__name || strcmp(__name, other.__name) == 0;
+        return __name == other.__name || (__name[0] != '*' && strcmp(__name, other.__name) == 0);
     }
     bool operator!=(const type_info &other) const noexcept { return !(*this == other); }
     bool before(const type_info &other) const noexcept {
+        if (__name[0] == '*' && other.__name[0] == '*') return __name < other.__name;
         return strcmp(__name, other.__name) < 0;
     }
     unsigned long hash_code() const noexcept {
