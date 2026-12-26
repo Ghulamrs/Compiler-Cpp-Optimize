@@ -1245,7 +1245,9 @@ StmtPtr Parser::forStatement() {
     if (!peek().is(";") && atConditionDeclaration() && conditionDeclaresObject()) {
         loop = declaringLoop(pos, true);
     } else {
-        if (!peek().is(";")) cond = endFullExpression(decay(expr()));
+        // [stmt.for]/1: a condition as a while's is, an object's conversion to bool with it.
+        if (!peek().is(";"))
+            cond = contextualScalar(endFullExpression(decay(expr())), peek().pos, "this condition");
         expect(";");
 
         if (!peek().is(")")) step = endFullExpression(decay(expr()));

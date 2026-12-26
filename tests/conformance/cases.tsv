@@ -2167,3 +2167,4 @@ m214	hiding	hd01_functions_beside_another_namespaces_templates	pos	output	0	the 
 m214	hiding	hd02_the_nearest_function_before_an_outer_template	pos	output	0	a namespace's own function before the global template of its name, called instead up to 2.13; clang
 m214	hiding	hd03_a_function_defined_after_another_namespaces_specialization	pos	output	0	an ordinary function defined after a specialization of another namespace's template of its name: a symbol defined twice up to 2.13; clang
 m214	trailing	td01_a_class_made_by_a_trailing_return_type	pos	output	0	a trailing return type that makes a class with default arguments in its lists: refused up to 2.13; clang
+m214	loops	fc01_an_object_as_a_for_condition	pos	output	0	a for's condition that is an object: its conversion to bool was not asked up to 2.14, and the loop never ended; g++

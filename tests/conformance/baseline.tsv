@@ -2167,3 +2167,4 @@ m214	hiding	hd01_functions_beside_another_namespaces_templates	pass	pass
 m214	hiding	hd02_the_nearest_function_before_an_outer_template	pass	pass
 m214	hiding	hd03_a_function_defined_after_another_namespaces_specialization	pass	pass
 m214	trailing	td01_a_class_made_by_a_trailing_return_type	pass	pass
+m214	loops	fc01_an_object_as_a_for_condition	pass	pass
