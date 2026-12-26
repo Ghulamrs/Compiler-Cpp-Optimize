@@ -26,10 +26,10 @@ KEY=${CXX1_LINUX_KEY:-$HOME/Documents/Claude/myMorningWalk.pem}
 LINUX=${CXX1_LINUX:-ec2-user@52.202.164.123}
 WINDOWS=${WINDOWS_BOX:-winride}
 # The Windows box's folder that belongs to this compiler and nothing else (WINDOWS_WORK names another):
-# winride's since 2026-12-13, where it had been the old box's C:\Users\GRA\work. WINWORKF is the same
-# with forward slashes, for scp, whose remote path goes through a shell that eats backslashes.
+# winride's since 2026-12-13, where it had been the old box's C:\Users\GRA\work. A run's trees go in one
+# folder there that it makes and removes, $BOX (tools/box-scratch.sh).
 WINWORK=${WINDOWS_WORK:-'C:\Users\buildingRide\work'}
-WINWORKF=$(printf '%s' "$WINWORK" | tr '\\' '/')
+. "$ROOT/tools/box-scratch.sh"
 # The workspace holding TI/ and Windows/: two levels up as it was under Compilers/, or one since 2026-10-18 -
 # or named by CXX1_WORKSPACE, for a tree that is not beside them (a git worktree under .claude/worktrees).
 WS=${CXX1_WORKSPACE:-$ROOT/../..}
@@ -101,12 +101,16 @@ echo "=== mac (text checks) ==="
 
 LEGS=$(mktemp -d)
 BG=""
+trap 'rm -rf "$LEGS" "$TAR"; box_close; lin_close' EXIT
+trap 'exit 1' INT TERM HUP
+case $WHICH in all|windows|tms6747) box_open verify-three || exit 1;; esac
+case $WHICH in all|linux) lin_open verify-three || exit 1;; esac
 T0=$(date +%s)
 if [ "$WHICH" = all ] || [ "$WHICH" = linux ]; then
     (
         t=$(date +%s); rc=0
         echo "=== linux ($LINUX) ==="
-        scp -q -i "$KEY" -o BatchMode=yes "$TAR" "$LINUX:/tmp/cxx1src.tgz" || rc=1
+        scp -q -i "$KEY" -o BatchMode=yes "$TAR" "$LINUX:$LBOX/src.tgz" || rc=1
         # tests/asm6x.sh compares objects with ASM6x's c6xdiff.py (and the elfdump.py it runs),
         # which the box has no checkout of: they go to ~/asm6x-build/tests, where it looks.
         if [ -n "$C6XTESTS" ]; then
@@ -116,10 +120,9 @@ if [ "$WHICH" = all ] || [ "$WHICH" = linux ]; then
         else
             echo "linux: no ASM6x tests/c6xdiff.py here - set C6XDIFF=<path>"; rc=1
         fi
-        ssh -i "$KEY" -o BatchMode=yes "$LINUX" '
-            rm -rf ~/cxx1-verify && mkdir -p ~/cxx1-verify &&
-            tar -C ~/cxx1-verify -xzf /tmp/cxx1src.tgz &&
-            cd ~/cxx1-verify && make -j4 >/dev/null && make test &&
+        ssh -i "$KEY" -o BatchMode=yes "$LINUX" "cd $LBOX && mkdir verify &&"'
+            tar -C verify -xzf src.tgz &&
+            cd verify && make -j4 >/dev/null && make test &&
             CXX1="./cxx3.exe -O2" sh tests/run.sh &&
             ASM6X=$HOME/asm6x-build/asm6x.exe sh tests/asm6x.sh' || rc=1
         echo "linux leg: $(( $(date +%s) - t ))s, $([ $rc -eq 0 ] && echo passed || echo FAILED)"
@@ -155,16 +158,16 @@ if [ "$WHICH" = all ] || [ "$WHICH" = c6747 ]; then
 fi
 
 # **The tms6747 target is a second box on the Windows machine**: a tree of its own in
-# $WINWORK\verify-ti and a tarball of its own beside the windows leg's, its own
+# $BOX\verify-ti and a tarball of its own beside the windows leg's, its own
 # cxx3-msvc.exe, TI's lnk6x over every case - asm6x on what cxx1 wrote, the linker the judge.
 # `tools/verify-three tms6747` runs it alone.
 if [ "$WHICH" = all ] || [ "$WHICH" = windows ] || [ "$WHICH" = tms6747 ]; then
-    TIREMOTE="$WINWORK\\verify-ti"
+    TIREMOTE="$BOX\\verify-ti"
     (
         t=$(date +%s); rc=0
-        scp -q -o BatchMode=yes "$TAR" "$WINDOWS:$WINWORK\\src-ti.tgz" || rc=1
+        scp -q -o BatchMode=yes "$TAR" "$WINDOWS:$BOXF/src-ti.tgz" || rc=1
         printf '=== tms6747 (%s, %s) ===\n' "$WINDOWS" "$TIREMOTE"   # echo reads \c as "stop"
-        ssh -o BatchMode=yes "$WINDOWS" "rmdir /s /q $TIREMOTE 2>nul & mkdir $TIREMOTE && tar -C $TIREMOTE -xzf $WINWORK\\src-ti.tgz" >/dev/null || rc=1
+        ssh -o BatchMode=yes "$WINDOWS" "mkdir $TIREMOTE && tar -C $TIREMOTE -xzf $BOX\\src-ti.tgz" >/dev/null || rc=1
         ssh -o BatchMode=yes "$WINDOWS" "set CPP11_AS=$TIASM&& set CPP11_TILIB=$TILIB&& call $TIREMOTE\\msvc\\build.cmd >nul && $TIREMOTE\\tools\\windows\\ti-link.cmd $TIREMOTE" > "$LEGS/ti.raw" 2>&1 || rc=1
         grep -v "^$" "$LEGS/ti.raw" | tr -d '\r' | tail -8
         echo "tms6747 leg: $(( $(date +%s) - t ))s, $([ $rc -eq 0 ] && echo passed || echo FAILED)"
@@ -179,26 +182,24 @@ if [ "$WHICH" = all ] || [ "$WHICH" = windows ]; then
     # unpacked into C:\Users\GRA\source, which holds four other projects and a
     # drift of loose .exe, .obj and .pdb from hand-run experiments; C:\work is
     # the same kind of place. A verification sandbox sharing a junk drawer is
-    # one stray `del` from a run that fails for no reason anybody can see, and
-    # it makes `rmdir /s /q` on the sandbox a heavier thing to write than it
-    # should be. $WINWORK belongs to this compiler and nothing else, so the
-    # wipe-and-unpack below is safe to read at a glance.
-    REMOTE="$WINWORK\\verify"
-    scp -q -o BatchMode=yes "$TAR" "$WINDOWS:$WINWORK\\src.tgz" || STATUS=1
+    # one stray `del` from a run that fails for no reason anybody can see. So
+    # it is this run's own $BOX, which no other run or project unpacks into.
+    REMOTE="$BOX\\verify"
+    scp -q -o BatchMode=yes "$TAR" "$WINDOWS:$BOXF/src.tgz" || STATUS=1
     # Windows ships its own tar. Extracting over a previous run rather than
-    # into a clean directory is what leaves a stale object linking perfectly,
-    # so the directory goes first.
-    ssh -o BatchMode=yes "$WINDOWS" "rmdir /s /q $REMOTE 2>nul & mkdir $REMOTE && tar -C $REMOTE -xzf $WINWORK\\src.tgz" >/dev/null || STATUS=1
+    # into a clean directory is what leaves a stale object linking perfectly:
+    # the directory is new every run.
+    ssh -o BatchMode=yes "$WINDOWS" "mkdir $REMOTE && tar -C $REMOTE -xzf $BOX\\src.tgz" >/dev/null || STATUS=1
     TW=$(date +%s)
     # **The project's masm and LINK go with the tree** (review D15): run-cases.cmd builds them and puts
     # every case through -masm=masm as well as the GNU spelling, into winout\masm.
-    TOOLS="$WINWORK\\verify-tools"
+    TOOLS="$BOX\\verify-tools"
     MASMENV=""
     if [ -d "$WS/Windows/MASM/src" ] && [ -d "$WS/Windows/LINK/src" ]; then
         TT=$(mktemp -t cxx1tools).tgz
         COPYFILE_DISABLE=1 tar -C "$WS/Windows" --no-xattrs -czf "$TT" --exclude '* [0-9]*' MASM/src LINK/src 2>/dev/null
-        scp -q -o BatchMode=yes "$TT" "$WINDOWS:$WINWORK\\tools.tgz" || STATUS=1
-        ssh -o BatchMode=yes "$WINDOWS" "rmdir /s /q $TOOLS 2>nul & mkdir $TOOLS && tar -C $TOOLS -xzf $WINWORK\\tools.tgz" >/dev/null || STATUS=1
+        scp -q -o BatchMode=yes "$TT" "$WINDOWS:$BOXF/tools.tgz" || STATUS=1
+        ssh -o BatchMode=yes "$WINDOWS" "mkdir $TOOLS && tar -C $TOOLS -xzf $BOX\\tools.tgz" >/dev/null || STATUS=1
         rm -f "$TT"
         MASMENV="set CXX1_MASM_SRC=$TOOLS\\MASM&& set CXX1_LINK_SRC=$TOOLS\\LINK&& "
     fi
@@ -211,7 +212,7 @@ if [ "$WHICH" = all ] || [ "$WHICH" = windows ]; then
     OUT=$(mktemp -d)
     # Forward slashes: scp's remote path goes through the shell, which eats
     # the backslashes, and the copy then silently finds nothing.
-    scp -q -r -o BatchMode=yes "$WINDOWS:$WINWORKF/verify/winout" "$OUT"
+    scp -q -r -o BatchMode=yes "$WINDOWS:$BOXF/verify/winout" "$OUT"
     pass=0; fail=0
     for e in "$ROOT"/tests/cases/*.expected; do
         n=$(basename "$e" .expected)
@@ -302,7 +303,7 @@ if [ "$WHICH" = all ] || [ "$WHICH" = windows ]; then
     # optimizer stood under a green verify-three for that reason (2026-10-07). Recorded output only.
     ssh -o BatchMode=yes "$WINDOWS" "${MASMENV}set CXX1_CASES_FLAGS=-O2&& $REMOTE\\tools\\windows\\run-cases.cmd $REMOTE" >/dev/null || STATUS=1
     OUT2=$(mktemp -d)
-    scp -q -r -o BatchMode=yes "$WINDOWS:$WINWORKF/verify/winout" "$OUT2"
+    scp -q -r -o BatchMode=yes "$WINDOWS:$BOXF/verify/winout" "$OUT2"
     p2=0; f2=0
     for e in "$ROOT"/tests/cases/*.expected; do
         n=$(basename "$e" .expected)
@@ -389,7 +390,7 @@ double 2.5" ]; then
     }
     ssh -o BatchMode=yes "$WINDOWS" "$REMOTE\\tools\\windows\\names-vs-cl.cmd $REMOTE" >/dev/null || STATUS=1
     NOUT=$(mktemp -d)
-    scp -q -r -o BatchMode=yes "$WINDOWS:$WINWORKF/verify/winnames" "$NOUT" 2>/dev/null
+    scp -q -r -o BatchMode=yes "$WINDOWS:$BOXF/verify/winnames" "$NOUT" 2>/dev/null
     nagree=0; ndiffer=0
     for mine in "$NOUT"/winnames/*.mine.txt; do
         [ -f "$mine" ] || continue

@@ -31,13 +31,13 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 KEY=${CXX1_LINUX_KEY:-$HOME/Documents/Claude/myMorningWalk.pem}
 LINUX=${CXX1_LINUX:-ec2-user@52.202.164.123}
 WINDOWS=${WINDOWS_BOX:-winride}
-WREMOTE='C:\Users\buildingRide\work\c6747-run'
-LREMOTE='c6747-run'
+. "$ROOT/tools/box-scratch.sh"
 BOXES="windows-ccs74-vm windows-ccs55 linux-ccs55 windows-ccs55-cpp11 linux-ccs55-cpp11"
 T0=$(date +%s)
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; box_close; lin_close' EXIT
+trap 'exit 1' INT TERM HUP
 mkdir -p "$WORK/c6747/programs"
 cp "$ROOT"/tools/c6747/*.* "$WORK/c6747/"
 if [ $# -eq 0 ]; then set -- "$ROOT"/tools/c6747/programs; fi
@@ -80,13 +80,17 @@ for f in $FILES; do
         "$ASM6X" $ASM6X_FLAGS "$WORK/cpp11/$n.O1.s" -o "$WORK/cpp11/$n.O1.obj" > /dev/null 2>&1
 done
 COPYFILE_DISABLE=1 tar -C "$WORK" --no-xattrs -czf "$WORK/c6747.tgz" c6747
+box_open c6747-three || exit 1
+lin_open c6747-three || exit 1
+WREMOTE=$BOX
+LREMOTE=$LBOX
 WPROGS=$(for f in $FILES; do printf '%s\\programs\\%s ' "$WREMOTE\\c6747" "$f"; done)
 LPROGS=$(for f in $FILES; do printf '%s/c6747/programs/%s ' "$LREMOTE" "$f"; done)
 
 # The Windows machine: one unpack, then its two boxes at once.
 (
-    scp -q -o BatchMode=yes "$WORK/c6747.tgz" "$WINDOWS:C:/Users/buildingRide/work/c6747.tgz" &&
-    ssh -o BatchMode=yes "$WINDOWS" "rmdir /s /q $WREMOTE 2>nul & mkdir $WREMOTE && tar -C $WREMOTE -xzf C:\\Users\\buildingRide\\work\\c6747.tgz" >/dev/null
+    scp -q -o BatchMode=yes "$WORK/c6747.tgz" "$WINDOWS:$BOXF/c6747.tgz" &&
+    ssh -o BatchMode=yes "$WINDOWS" "tar -C $WREMOTE -xzf $WREMOTE\\c6747.tgz" >/dev/null
 ) > "$WORK/wship.log" 2>&1 || { echo "c6747-three: cannot ship to $WINDOWS"; cat "$WORK/wship.log"; exit 1; }
 ssh -o BatchMode=yes "$WINDOWS" "set TI_COMPRESS=$TI_COMPRESS&& $WREMOTE\\c6747\\vm-ccs74.cmd $WPROGS" > "$WORK/windows-ccs74-vm.log" 2>&1 &
 P1=$!
@@ -98,15 +102,15 @@ P2=$!
     if [ -n "${C6747_AFTER:-}" ]; then
         while kill -0 "$C6747_AFTER" 2>/dev/null; do sleep 5; done
     fi
-    scp -q -i "$KEY" -o BatchMode=yes "$WORK/c6747.tgz" "$LINUX:c6747.tgz" &&
-    ssh -i "$KEY" -o BatchMode=yes "$LINUX" "rm -rf $LREMOTE && mkdir -p $LREMOTE && tar -C $LREMOTE -xzf c6747.tgz && rm c6747.tgz && TI_COMPRESS=$TI_COMPRESS sh $LREMOTE/c6747/sim-ccs55.sh $LPROGS"
+    scp -q -i "$KEY" -o BatchMode=yes "$WORK/c6747.tgz" "$LINUX:$LREMOTE/c6747.tgz" &&
+    ssh -i "$KEY" -o BatchMode=yes "$LINUX" "tar -C $LREMOTE -xzf $LREMOTE/c6747.tgz && TI_COMPRESS=$TI_COMPRESS sh $LREMOTE/c6747/sim-ccs55.sh $LPROGS"
 ) > "$WORK/linux-ccs55.log" 2>&1 &
 P3=$!
 wait $P1; wait $P2; wait $P3
 
 # Everything back: each box's stdout and result for each program.
 mkdir -p "$WORK/back"
-scp -q -o BatchMode=yes "$WINDOWS:C:/Users/buildingRide/work/c6747-run/c6747/out/*.stdout" "$WINDOWS:C:/Users/buildingRide/work/c6747-run/c6747/out/*.result" "$WORK/back/" 2>/dev/null
+scp -q -o BatchMode=yes "$WINDOWS:$BOXF/c6747/out/*.stdout" "$WINDOWS:$BOXF/c6747/out/*.result" "$WORK/back/" 2>/dev/null
 scp -q -i "$KEY" -o BatchMode=yes "$LINUX:$LREMOTE/c6747/out/*.stdout" "$LINUX:$LREMOTE/c6747/out/*.result" "$WORK/back/" 2>/dev/null
 # And cl6x's objects, for the size table: -O2 as linked, and -O2 -ms3.
 mkdir -p "$WORK/back/o2" "$WORK/back/ms3"

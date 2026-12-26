@@ -27,9 +27,11 @@ ASM6X=${ASM6X:-$ROOT/../../TI/ASM6x/build/asm6x.exe}
 # both plain, ASM6x and cl6x --no_compress - the two sides always built alike
 COMPRESS=${COMPRESS:-1}
 if [ "$COMPRESS" = 1 ]; then ASM6X_FLAGS=--compress; TI_COMPRESS=; else ASM6X_FLAGS=--no_compress; TI_COMPRESS=--no_compress; fi
+. "$ROOT/tools/box-scratch.sh"
 T0=$(date +%s)
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; box_close; lin_close' EXIT
+trap 'exit 1' INT TERM HUP
 H=$WORK/cpph
 python3 "$ROOT/tools/c6747/compilerpp/make-harness.py" "$COMPILERPP" "$H" \
     --workload "${WORKLOAD:-$ROOT/tools/c6747/compilerpp/workload}" --rounds "$ROUNDS" > /dev/null || exit 1
@@ -44,24 +46,26 @@ cp "$ROOT"/tools/c6747/C6747-ddr.cmd "$ROOT"/tools/c6747/runca.js "$ROOT"/tools/
    "$ROOT"/tools/c6747/compilerpp/run-windows.cmd "$ROOT"/tools/c6747/compilerpp/run-linux.sh "$H/"
 ( cd "$WORK" && COPYFILE_DISABLE=1 tar --no-xattrs -czf cpph.tgz cpph )
 
+box_open c6747-compilerpp || exit 1
+lin_open c6747-compilerpp || exit 1
 (
-    scp -q -o BatchMode=yes "$WORK/cpph.tgz" "$WINDOWS:C:/Users/buildingRide/work/cpph.tgz" &&
-    ssh -o BatchMode=yes "$WINDOWS" "rmdir /s /q C:\\Users\\buildingRide\\work\\cpph-run 2>nul & mkdir C:\\Users\\buildingRide\\work\\cpph-run && tar -C C:\\Users\\buildingRide\\work\\cpph-run -xzf C:\\Users\\buildingRide\\work\\cpph.tgz" > /dev/null &&
-    ssh -o BatchMode=yes -o ServerAliveInterval=30 "$WINDOWS" "set TI_COMPRESS=$TI_COMPRESS&& C:\\Users\\buildingRide\\work\\cpph-run\\cpph\\run-windows.cmd" &&
+    scp -q -o BatchMode=yes "$WORK/cpph.tgz" "$WINDOWS:$BOXF/cpph.tgz" &&
+    ssh -o BatchMode=yes "$WINDOWS" "tar -C $BOX -xzf $BOX\\cpph.tgz" > /dev/null &&
+    ssh -o BatchMode=yes -o ServerAliveInterval=30 "$WINDOWS" "set TI_COMPRESS=$TI_COMPRESS&& $BOX\\cpph\\run-windows.cmd" &&
     mkdir -p "$WORK/win" &&
-    scp -q -o BatchMode=yes "$WINDOWS:C:/Users/buildingRide/work/cpph-run/cpph/*.result" "$WINDOWS:C:/Users/buildingRide/work/cpph-run/cpph/*.cio" \
-        "$WINDOWS:C:/Users/buildingRide/work/cpph-run/cpph/*.map" "$WINDOWS:C:/Users/buildingRide/work/cpph-run/cpph/*.prof" \
-        "$WINDOWS:C:/Users/buildingRide/work/cpph-run/cpph/*.out" "$WORK/win/"
+    scp -q -o BatchMode=yes "$WINDOWS:$BOXF/cpph/*.result" "$WINDOWS:$BOXF/cpph/*.cio" \
+        "$WINDOWS:$BOXF/cpph/*.map" "$WINDOWS:$BOXF/cpph/*.prof" \
+        "$WINDOWS:$BOXF/cpph/*.out" "$WORK/win/"
 ) > "$WORK/windows.log" 2>&1 &
 PW=$!
 (
-    scp -q -i "$KEY" -o BatchMode=yes "$WORK/cpph.tgz" "$LINUX:cpph.tgz" &&
+    scp -q -i "$KEY" -o BatchMode=yes "$WORK/cpph.tgz" "$LINUX:$LBOX/cpph.tgz" &&
     ssh -i "$KEY" -o BatchMode=yes -o ServerAliveInterval=30 "$LINUX" \
-        "rm -rf cpph-run && mkdir cpph-run && tar -C cpph-run -xzf cpph.tgz && rm cpph.tgz && TI_COMPRESS=$TI_COMPRESS sh cpph-run/cpph/run-linux.sh" &&
+        "tar -C $LBOX -xzf $LBOX/cpph.tgz && TI_COMPRESS=$TI_COMPRESS sh $LBOX/cpph/run-linux.sh" &&
     mkdir -p "$WORK/lin" &&
-    scp -q -i "$KEY" -o BatchMode=yes "$LINUX:cpph-run/cpph/*.result" "$LINUX:cpph-run/cpph/*.cio" \
-        "$LINUX:cpph-run/cpph/*.map" \
-        "$LINUX:cpph-run/cpph/*.out" "$WORK/lin/"
+    scp -q -i "$KEY" -o BatchMode=yes "$LINUX:$LBOX/cpph/*.result" "$LINUX:$LBOX/cpph/*.cio" \
+        "$LINUX:$LBOX/cpph/*.map" \
+        "$LINUX:$LBOX/cpph/*.out" "$WORK/lin/"
 ) > "$WORK/linux.log" 2>&1 &
 PL=$!
 wait $PW; wait $PL
