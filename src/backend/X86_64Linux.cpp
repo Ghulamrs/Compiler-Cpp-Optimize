@@ -994,6 +994,20 @@ void X86_64Linux::visit(const Binary &n) {
 
     if (n.lhs().type()->isFloating()) { genFloatBinary(n); return; }
 
+    if (optimizing() && (n.op() == BinOp::Shl || n.op() == BinOp::Shr)) {
+        const Expr *by = &n.rhs();
+        while (const Cast *c = dynamic_cast<const Cast *>(by)) by = &c->value();
+        const Num *count = dynamic_cast<const Num *>(by);
+        const Type *t = n.lhs().type();
+        if (count != nullptr && !by->type()->isFloating() && count->value() >= 0 && count->value() < 8 * t->size(target_)) {
+            n.lhs().accept(*this);
+            if (count->value() != 0)
+                a_->ins(n.op() == BinOp::Shl ? "shl" : t->isSigned(target_) ? "sar" : "shr", imm(count->value()), reg(acc(t)));
+            canonicalise(n.type());
+            return;
+        }
+    }
+
     // **A function that returns twice is called with nothing parked** (c90's rule, its X86_64Linux.cpp). The right
     // operand is evaluated first and parked while the left is worked out; in `if ((r = setjmp(jb)) == 0)` the parked
     // 0 sat below rsp through setjmp's first return, was written over by the calls made since, and longjmp's second

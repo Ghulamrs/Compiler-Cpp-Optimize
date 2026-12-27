@@ -25,14 +25,36 @@ bool removeUnreachable(Stream &s) { return removeUnreachableIn(s); }
 
 namespace {
 
+// Every reader in the block of what t holds after k, where t and X hold the same until the last of them; false where
+// one is elsewhere or takes t without naming it.
+bool readersAfter(const Stream &s, const Flow &f, int k, const Block &blk, int t, int x, std::vector<int> &readers) {
+    bool changed = false;
+    for (int q = k + 1; q < blk.end; ++q) {
+        if (s[q].kind != Entry::Ins || s[q].dead) continue;
+        const Effects &e = f.effects[q];
+        if (e.opaque || opcodeOf(s[q].ins.m).kind == Opcode::Call) return false;
+        const bool writes = ((e.writes | e.partial) & bit(t)) != 0;
+        if (e.reads & bit(t)) {
+            if (changed || writes || !explicitOnly(s[q].ins)) return false;
+            readers.push_back(q);
+        } else if (writes) {
+            return (e.partial & bit(t)) == 0;
+        }
+        changed = changed || ((e.writes | e.partial) & bit(x)) != 0;
+    }
+    return (blk.out.regs & bit(t)) == 0;
+}
+
 // **A value taken out of X, worked on in t and put back** is worked on in X:
-// `mov %X,%t ... mov %t,%X` with X untouched between and t dead after.
-bool workInPlace(Stream &s, Flow &f, const Convention &conv, int k, int begin, const Live &live) {
+// `mov %X,%t ... mov %t,%X` with X untouched between, and what reads t after reading X as well.
+bool workInPlace(Stream &s, Flow &f, const Convention &conv, int k, const Block &blk, const Live &live) {
     const Instr &c = s[k].ins;
     if (!(c.m == "mov" || c.m == "movl" || c.m == "movq") || !gpr(c.a) || !gpr(c.b)) return false;
     const int t = c.a.reg.id, x = c.b.reg.id, w = c.b.reg.width;
-    if (t == x || frameReg(t) || frameReg(x) || c.a.reg.width != w || w < 4 || (live.regs & bit(t)) || (w == 4 && (live.wide & bit(x)))) return false;
-    for (int p = k - 1, n = 0; p >= begin && n < 32; --p, ++n) {
+    if (t == x || frameReg(t) || frameReg(x) || c.a.reg.width != w || w < 4 || (w == 4 && (live.wide & bit(x)))) return false;
+    std::vector<int> readers;
+    if ((live.regs & bit(t)) && !readersAfter(s, f, k, blk, t, x, readers)) return false;
+    for (int p = k - 1, n = 0; p >= blk.begin && n < 32; --p, ++n) {
         if (s[p].kind != Entry::Ins || s[p].dead) continue;
         const Instr &i = s[p].ins;
         const Effects &e = f.effects[p];
@@ -41,8 +63,8 @@ bool workInPlace(Stream &s, Flow &f, const Convention &conv, int k, int begin, c
         // A plain four-byte copy-in zeroed the upper half the renamed value keeps.
         if (copyIn && i.m != "movslq" && i.b.reg.width < w) return false;
         if (copyIn) {
-            for (int q = p; q < k; ++q) {
-                if (s[q].kind != Entry::Ins || s[q].dead) continue;
+            for (int q = p; q < k; ++q) if (s[q].kind == Entry::Ins && !s[q].dead) readers.push_back(q);
+            for (int q : readers) {
                 for (Operand *o : {&s[q].ins.a, &s[q].ins.b}) {
                     if ((o->kind == Operand::Register || o->basedOnReg()) && o->reg.id == t) o->reg.id = x;
                     if (o->indexed() && o->index.id == t) o->index.id = x;
@@ -147,7 +169,7 @@ bool coalesceCopies(Stream &s, Flow &f, const Convention &conv) {
                     continue;
                 }
             }
-            if (workInPlace(s, f, conv, k, blk.begin, live)) { changed = true; break; }
+            if (workInPlace(s, f, conv, k, blk, live)) { changed = true; break; }
             live.step(f.effects[k]);
         }
     }

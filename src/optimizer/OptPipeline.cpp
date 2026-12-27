@@ -268,6 +268,8 @@ std::unique_ptr<Pass> pipelineFor() {
     shrinkLoop->add(std::unique_ptr<Pass>(new Shrink()));
     shrinkLoop->add(rounds<Rounds>());
     top->add(std::move(shrinkLoop));
+    top->add(std::unique_ptr<Pass>(new WidenCounters()));     // again: a counter may only now be stepped in place
+    top->add(std::unique_ptr<Pass>(new RemoveDead()));
     top->add(std::unique_ptr<Pass>(new SelectMoves()));
     top->add(std::unique_ptr<Pass>(new AlignLoops()));
     return std::unique_ptr<Pass>(top.release());

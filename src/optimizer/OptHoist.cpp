@@ -556,7 +556,7 @@ bool widenCounterIn(Function &fn, const Loops::Loop &loop) {
     if (add.m != "add" || add.a.kind != Operand::Immediate || !add.a.numeric || add.a.value != 1) return false;
     if (add.b.kind != Operand::Register || add.b.reg.width != 4 || add.b.reg.id >= kGprs) return false;
     const int r = add.b.reg.id;
-    if (frameReg(r) || cmp.m != "cmp" || !cmp.b.isReg(r) || cmp.b.reg.width != 4 || jl.m != "jl") return false;
+    if (frameReg(r) || (cmp.m != "cmp" && cmp.m != "cmpl") || !cmp.b.isReg(r) || cmp.b.reg.width != 4 || jl.m != "jl") return false;
     if (cmp.a.kind == Operand::Register && cmp.a.reg.width != 4) return false;
     std::vector<bool> inLoop(f.blocks.size(), false);
     for (int b : loop.blocks) inLoop[b] = true;
