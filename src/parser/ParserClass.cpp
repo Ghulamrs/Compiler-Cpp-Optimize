@@ -6343,7 +6343,7 @@ void Parser::refuseDeletedDefaultInit(const Type *t, const std::string &name,
 
 bool Parser::hasMemberInitialiser(const std::string &tag) const {
     const std::string prefix = tag + "::";
-    std::map<std::string, std::size_t>::const_iterator it =
+    std::map<std::string, MemberInit>::const_iterator it =
         memberInit_.lower_bound(prefix);
     return it != memberInit_.end() &&
            it->first.compare(0, prefix.size(), prefix) == 0;
@@ -6368,7 +6368,7 @@ std::vector<StmtPtr> Parser::memberInitialisers(const std::string &tag,
 StmtPtr Parser::memberInitialiser(const std::string &tag, const Type *type,
                                   const Member &m, int thisSlot,
                                   std::size_t pos) {
-    std::map<std::string, std::size_t>::const_iterator it =
+    std::map<std::string, MemberInit>::const_iterator it =
         memberInit_.find(tag + "::" + m.name);
     if (it == memberInit_.end()) return nullptr;
 
@@ -6389,13 +6389,18 @@ StmtPtr Parser::memberInitialiser(const std::string &tag, const Type *type,
             ownThis = true;
         }
     if (!ownThis) locals_.push_back(Local{ "this", thisSlot, types_.pointerTo(type), false, std::string() });
-    const Type *outerClass = currentClass_;
-    currentClass_ = type;
+    // And the namespace it was written in: what builds the object may be in another, as std::vector's members are.
     struct RestoreClass {
-        Parser *p; const Type *was;
-        ~RestoreClass() { p->currentClass_ = was; }
-    } restoreClass{ this, outerClass };
-    at_ = it->second;
+        Parser *p; const Type *was; std::vector<std::string> ns;
+        ~RestoreClass() { p->currentClass_ = was; p->namespaceStack_.swap(ns); }
+    } restoreClass{ this, currentClass_, it->second.within };
+    currentClass_ = type;
+    namespaceStack_.swap(restoreClass.ns);
+    Bound held(this);
+    const DefaultBinding &with = it->second.with;
+    if (!with.params.empty())
+        bindTemplateParameters(with.params, with.binding, with.values, with.packs, &held.undo);
+    at_ = it->second.at;
 
     // `int a[3] = {1, 2, 3};`, `P p{4, 5};`: a list for an array or a class, [class.base.init]/9 with
     // [dcl.init.list]/3 - what `= {}` makes of a class or of an array that constructs is in it too.

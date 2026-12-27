@@ -1267,7 +1267,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                     m.anonUnion = u;
                     members.push_back(m);
                     // Its initialiser was keyed under the nameless tag; it is this class's now.
-                    std::map<std::string, std::size_t>::iterator init = memberInit_.find("::" + inner[i].name);
+                    std::map<std::string, MemberInit>::iterator init = memberInit_.find("::" + inner[i].name);
                     if (init != memberInit_.end()) {
                         memberInit_[tag + "::" + inner[i].name] = init->second;
                         memberInit_.erase(init);
@@ -1730,7 +1730,8 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                         at_ = save;
                     }
                 }
-                memberInit_[tag + "::" + d.name] = at_;
+                memberInit_[tag + "::" + d.name] = MemberInit{ at_, namespaceStack_,
+                    DefaultBinding{ instantiatingParams_, instantiatingBinding_, instantiatingValues_, instantiatingPacks() } };
                 skipMemberInitialiser();
             }
             long long endBits = (at + slot->size(target_)) * 8;

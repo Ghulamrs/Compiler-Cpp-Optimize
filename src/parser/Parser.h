@@ -3120,7 +3120,9 @@ private:
     std::map<const Type *, std::vector<const Type *> > dependentBases_;
     bool inDependentBase(const Type *cls, const Type *owner) const;
 
-    std::map<std::string, std::size_t> memberInit_;
+    // Where a member's default value is, and what it is read with: its namespace, its class template's arguments.
+    struct MemberInit { std::size_t at; std::vector<std::string> within; DefaultBinding with; };
+    std::map<std::string, MemberInit> memberInit_;
     // **[class.union]/5, an anonymous union.** Its members' positions, recorded as its body is read,
     // for the refusals the class around it raises; the `$S<n>` count clang numbers its objects by.
     std::map<const Type *, std::vector<std::size_t> > anonUnionMemberPos_;
