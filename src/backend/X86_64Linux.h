@@ -246,6 +246,7 @@ private:
     // COFF with the CRT's guard asked first where the object may still want initialising.
     void tlsAddress(const Var &v);
     void msTlsBlock();
+    void runtimeCall(const std::string &name);
     // The `_ZTW` wrappers and `_ZTH` aliases this unit defines - ELF only, as raw text after the functions.
     void emitTlsWrappers(const Program &program);
     void push();

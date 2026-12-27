@@ -437,7 +437,7 @@ void X86_64Linux::visit(const Var &n) {
 // `_tls_index` into the array at gs:88, after the CRT's `__tls_guard` where the object may want initialising.
 void X86_64Linux::tlsAddress(const Var &v) {
     if (!target_.microsoftNames()) {
-        if (v.viaWrapper()) { a_->ins("call", lbl(tlsWrapperName(v.symbol()))); return; }
+        if (v.viaWrapper()) { runtimeCall(tlsWrapperName(v.symbol())); return; }
         a_->ins("mov", seg("%fs", 0), reg("%rax"));
         a_->ins("lea", tls(v.symbol(), "%rax"), reg("%rax"));
         return;
@@ -456,7 +456,7 @@ void X86_64Linux::tlsAddress(const Var &v) {
             a_->ins("cmpb", imm(0), mem(0, "%r10"));
         }
         a_->ins("jne", lbl(ready));
-        a_->ins("call", lbl("__dyn_tls_on_demand_init"));
+        runtimeCall("__dyn_tls_on_demand_init");
         msTlsBlock();
         a_->defLabel(ready);
     }
@@ -467,6 +467,16 @@ void X86_64Linux::tlsAddress(const Var &v) {
     plain_->tlsOffsetWord(v.symbol());
     a_->ins("movl", rip("$tlsoff$" + v.symbol()), reg("%r10d"));
     a_->ins("add", reg("%r10"), reg("%rax"));
+}
+
+// A call with no argument, wherever in an expression it falls: rsp aligned, and the shadow space below it.
+void X86_64Linux::runtimeCall(const std::string &name) {
+    const bool atFloor = outgoing_ > 0 && floorDepth_ + depth_ == 0;
+    const int shadowSlots = atFloor ? 0 : abi_.shadowBytes / 8;
+    const int below = (((depth_ + shadowSlots) % 2 != 0) ? 8 : 0) + shadowSlots * 8;
+    if (below > 0) a_->ins("sub", imm(below), reg("%rsp"));
+    a_->ins("call", lbl(name));
+    if (below > 0) a_->ins("add", imm(below), reg("%rsp"));
 }
 
 // Shifted and added rather than cl's `[rdx+rcx*8]`: the walker writes no indexed operand, the
