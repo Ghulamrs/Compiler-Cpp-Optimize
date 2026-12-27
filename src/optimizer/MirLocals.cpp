@@ -27,7 +27,14 @@ int Locals::promote() {
             if (o->kind != Operand::Memory || o->reg.id != RBP) continue;
             const auto p = pseudoOf.find(o->disp);
             if (p == pseudoOf.end()) continue;
-            *o = Operand::ofReg(p->second, fn_.slots[p->second - kFirstPseudo - fn_.homes.size()].size);
+            const int size = fn_.slots[p->second - kFirstPseudo - fn_.homes.size()].size;
+            const bool stored = size < 4 && o == &e.ins.b && (e.ins.m == "movb" || e.ins.m == "movw");
+            *o = Operand::ofReg(p->second, stored ? 4 : size);
+            // the whole register written, so nothing waits for what it held: Webs::assign turns this back for a slot
+            if (stored) {
+                e.ins.m = "movl";
+                if (e.ins.a.kind == Operand::Register) e.ins.a.reg.width = 4;
+            }
             renamed = true;
         }
         if (renamed) fn_.flow.effects[k] = effectsOf(e.ins, fn_.convention);

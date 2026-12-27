@@ -21,11 +21,21 @@ bool renamable(const std::string &m) { return opcodeOf(m).has(Opcode::kRenamable
 int accessWidth(const Instr &i, const Operand &at) {
     const Operand &other = &at == &i.a ? i.b : i.a;
     if (i.m == "movslq" || i.m == "movss") return 4;
+    if (i.m.compare(0, 5, "movsb") == 0 || i.m.compare(0, 5, "movzb") == 0 || i.m == "movb" || i.m == "cmpb" || i.m == "testb") return 1;
+    if (i.m.compare(0, 5, "movsw") == 0 || i.m.compare(0, 5, "movzw") == 0 || i.m == "movw" || i.m == "cmpw" || i.m == "testw") return 2;
     if (isPush(i.m) || i.m == "movsd") return 8;
     const char last = i.m.back();
     if (renamable(i.m) && gpr(other)) return other.reg.width;
     if (renamable(i.m) && i.m.size() > 3 && (last == 'l' || last == 'q')) return last == 'l' ? 4 : 8;
     return 16;
+}
+
+// What a register can stand for in a slot of one or two bytes: its low end, stored whole and read by the bytes meant.
+bool narrow(const std::string &m) {
+    static const char *const kNames[] = { "movb", "movw", "movsbl", "movsbq", "movzbl", "movzbq", "movswl", "movswq",
+                                          "movzwl", "movzwq", "cmpb", "cmpw", "testb", "testw" };
+    for (const char *n : kNames) if (m == n) return true;
+    return false;
 }
 
 struct Candidate {
@@ -50,7 +60,7 @@ std::vector<Local> promotableLocals(const Stream &s, const std::vector<Local> &l
                                     RegSet &mentioned) {
     std::vector<Candidate> cands;
     for (const Local &l : locals)
-        if (!l.floating && (l.size == 4 || l.size == 8) && !shared.overlaps(l.disp, l.size)) cands.push_back(Candidate{l});
+        if (!l.floating && (l.size == 1 || l.size == 2 || l.size == 4 || l.size == 8) && !shared.overlaps(l.disp, l.size)) cands.push_back(Candidate{l});
     mentioned = 0;
     auto overlapping = [&](long long disp, int width, const std::function<void(Candidate &)> &f) {
         for (Candidate &cd : cands)
@@ -76,7 +86,7 @@ std::vector<Local> promotableLocals(const Stream &s, const std::vector<Local> &l
             }
             const int w = accessWidth(i, *o);
             overlapping(o->disp, w, [&](Candidate &cd) {
-                if (cd.local.disp != o->disp || cd.local.size != w || !renamable(i.m) || xmm(i.a) || xmm(i.b)) cd.ok = false;
+                if (cd.local.disp != o->disp || cd.local.size != w || !(w < 4 ? narrow(i.m) : renamable(i.m)) || xmm(i.a) || xmm(i.b)) cd.ok = false;
             });
         }
     }

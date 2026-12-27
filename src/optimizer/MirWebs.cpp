@@ -296,7 +296,14 @@ void Webs::assign(Function &fn, const std::vector<int> &colour) {
             if (!isPseudo(o->reg.id) || colour[o->reg.id - kFirstPseudo] == kAsIs) continue;
             const int c = colour[o->reg.id - kFirstPseudo];
             if (c >= 0) o->reg.id = c;
-            else *o = Operand::ofMem(RBP, fn.slots[o->reg.id - kFirstPseudo - fn.homes.size()].disp);
+            else {
+                const Local &slot = fn.slots[o->reg.id - kFirstPseudo - fn.homes.size()];
+                *o = Operand::ofMem(RBP, slot.disp);
+                if (slot.size < 4 && o == &e.ins.b && e.ins.m == "movl") {     // see Locals::promote
+                    e.ins.m = slot.size == 1 ? "movb" : "movw";
+                    if (e.ins.a.kind == Operand::Register) e.ins.a.reg.width = slot.size;
+                }
+            }
             renamed = true;
         }
         if (renamed) fn.flow.effects[k] = effectsOf(e.ins, fn.convention);
