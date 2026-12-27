@@ -1,0 +1,2 @@
+Microsoft's <stdio.h> defines printf inline, over _vfprintf_l and __local_stdio_printf_options with its static ?_OptionsStorage@..., so cl's object carries those four names where this tree's <cstdio> leaves printf to the library - the difference ifdef-comment.nocl records. Every name the case declares agrees.
+cxx1 alone writes the throw records of E, _CT, _CTA1 and _TI1, whose names carry this file's own unnamed-namespace key: nothing outside it can name them.
