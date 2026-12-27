@@ -3374,6 +3374,13 @@ private:
     const Member *initRootMember_ = nullptr;
     const Type *initRootClass_ = nullptr;
     int initRootThis_ = 0;
+    // Set while an object of static storage is filled from a list: its declaration and symbol.
+    const Declared *initRootStatic_ = nullptr;
+    std::string initRootSymbol_;
+    StmtPtr fillAggregate(Declared &d, int offset, const std::function<int()> &declareLate, const std::string &symbol);
+    bool aggregateListAhead(const Type *t) const;
+    void initCopy(const std::string &name, std::vector<InitStep> &path, const Type *type, ExprPtr value,
+                  std::size_t pos, std::vector<StmtPtr> &out);
     // `: m{...}` or `T m = {...};` for an array or class member, [dcl.init.list]/3 at `this->m`.
     StmtPtr listInitialiseMember(const std::string &cls, const Type *type, const Member &m,
                                  int thisSlot, Init &in, std::size_t pos);
@@ -3420,6 +3427,7 @@ private:
                      std::vector<GlobalPiece> &out);
 
     void skipInit(const Type *type, InitCursor &c);
+    bool fillsWhole(const Type *type, const Init &item) const;
     long long inferredLength(const Init &in, const Type *element, std::size_t pos);
     static const StrLit *stringInitialiser(const Init &in, const Type *type);
     // [dcl.init.string]/2: the array holds the string and its '\0', where C drops the '\0'.

@@ -279,7 +279,8 @@ StmtPtr Parser::declarationBody() {
                 if (peek().is("=") && !listed)
                     src_.fail(d.pos, "an array of '" + plain->describe() + "' is "
                                      "initialised from a braced list, '= { ... }'");
-                if (listed && !arrayCtor)
+                const bool filled = aggregateListAhead(d.type);
+                if (listed && !arrayCtor && !filled)
                     src_.fail(d.pos, "a braced list for an array of '" + plain->describe() +
                                      "', a class with a destructor and no constructor, is "
                                      "not supported yet");
@@ -295,8 +296,9 @@ StmtPtr Parser::declarationBody() {
                 const bool late = d.type->length() < 0;
                 int off = late ? 0 : declareIt();
                 if (listed) {
-                    consume("=");
-                    StmtPtr built = constructLocalArrayFromList(d, off, declareIt);
+                    if (!filled) consume("=");
+                    StmtPtr built = filled ? fillAggregate(d, off, declareIt, std::string())
+                                           : constructLocalArrayFromList(d, off, declareIt);
                     if (late) off = findLocal(d.name)->offset;
                     inits.push_back(std::move(built));
                 } else if (arrayCtor) {
@@ -324,7 +326,9 @@ StmtPtr Parser::declarationBody() {
                                          !d.type->tag().empty() && !hasConstructors(d.type->tag()) &&
                                          destructorOf(d.type->unqualified()) != nullptr &&
                                          !peek().is("=") && !peek().is("(") && !peek().is("{");
-        if (staticDestroyedOnly ||
+        const bool staticFilled = sc == StorageStatic && d.type->isStructOrUnion() && destructorOf(d.type) != nullptr &&
+                                  aggregateListAhead(d.type);
+        if (staticDestroyedOnly || staticFilled ||
             (d.type->isStructOrUnion() && !d.type->tag().empty() &&
              hasConstructors(d.type->tag()) && !(isAggregateClass(d.type) && bracedInitialiserAhead()))) {
             // [stmt.dcl]/4: a static one is built the first time control
@@ -601,11 +605,11 @@ StmtPtr Parser::declarationBody() {
                                                 std::move(pieces), hasInit,
                                                 !sharedStaticLocal(symbol),
                                                 locals_[at].isConst &&
-                                                    dynamic.value == nullptr });
+                                                    dynamic.value == nullptr && !dynamic.isList });
             current_->globals.back().isInline = sharedStaticLocal(symbol);
             current_->globals.back().align = quals.alignAs;
             current_->globals.back().isThreadLocal = quals.isThreadLocal;
-            if (dynamic.value != nullptr) {
+            if (dynamic.value != nullptr || dynamic.isList) {
                 std::vector<StmtPtr> body;
                 std::vector<InitStep> path;
                 emitInit(d.name, path, d.type, dynamic, body);

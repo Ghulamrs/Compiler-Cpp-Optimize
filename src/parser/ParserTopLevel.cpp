@@ -698,7 +698,8 @@ void Parser::topLevel(Program &program) {
                                            !d.type->tag().empty() && !hasConstructors(d.type->tag()) &&
                                            destructorOf(d.type->unqualified()) != nullptr &&
                                            !peek().is("=") && !peek().is("(") && !peek().is("{");
-                if ((arrayClass != nullptr ||
+                const bool filled = destructorOf(each) != nullptr && aggregateListAhead(d.type);
+                if ((arrayClass != nullptr || filled ||
                      hasConstructors(d.type->tag()) || destroyedOnly) &&
                     sc != StorageExtern && !aggregate) {
                     const std::string gname =

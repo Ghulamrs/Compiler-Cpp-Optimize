@@ -136,11 +136,23 @@ void Parser::requireStringFits(const Type *array, const StrLit *s, std::size_t p
                    "length out");
 }
 
+// [dcl.init.aggr]/11: an expression that converts to the class initialises the whole of it, braces or none.
+bool Parser::fillsWhole(const Type *type, const Init &item) const {
+    if (!type->isStructOrUnion() || type->isMemberFunctionPointer() || item.value == nullptr ||
+        item.value->type() == nullptr)
+        return false;
+    const Type *vt = item.value->type();
+    if (vt->isReference()) vt = vt->referent();
+    vt = vt->unqualified();
+    const Type *to = type->unqualified();
+    return vt == to || (vt->isStructOrUnion() && publicBaseOffset(vt, to) >= 0);
+}
+
 void Parser::skipInit(const Type *type, InitCursor &c) {
     if (c.done()) return;
     Init &item = c.cur();
 
-    if (item.isList)                        { c.at++; return; }
+    if (item.isList || constructedClass(type) || fillsWhole(type, item)) { c.at++; return; }
     if (stringInitialiser(item, type))      { c.at++; return; }
 
     if (type->isArray()) {
@@ -197,6 +209,8 @@ ExprPtr Parser::targetFor(const std::string &name,
     if (initRootMember_ != nullptr) {
         e = thisMember(initRootThis_, initRootClass_, *initRootMember_);
         e->setType(initRootMember_->type);
+    } else if (initRootStatic_ != nullptr) {
+        e = objectAt(*initRootStatic_, initRootSymbol_, 0);
     } else {
         e = objectRef(name);
     }
@@ -308,6 +322,101 @@ void Parser::initConstruct(const std::string &name, std::vector<InitStep> &path,
     out.push_back(StmtPtr(new ExprStmt(std::move(call))));
 }
 
+// An object of a class that copies by a constructor is copied by it, and its bytes are taken otherwise.
+void Parser::initCopy(const std::string &name, std::vector<InitStep> &path, const Type *type, ExprPtr value,
+                      std::size_t pos, std::vector<StmtPtr> &out) {
+    const Type *cls = type->unqualified();
+    const Type *vt = value->type() == nullptr ? nullptr : value->type();
+    if (vt != nullptr && vt->isReference()) vt = vt->referent();
+    if (!cls->isMemberFunctionPointer() && vt != nullptr && vt->unqualified()->isStructOrUnion() &&
+        (copyConstructorOf(cls) != nullptr || moveConstructorOf(cls) != nullptr)) {
+        std::vector<ExprPtr> args;
+        args.push_back(std::move(value));
+        initConstruct(name, path, type, std::move(args), false, pos, out);
+        return;
+    }
+    initStore(name, path, decay(std::move(value)), pos, out);
+}
+
+// An aggregate, or an array of them, filled from the list ahead: a local where `symbol` is empty, else the object of
+// static storage it names. `declareLate` declares it where only the list gives its length. An exception destroys the
+// elements an automatic array has built, [except.ctor]/3.
+StmtPtr Parser::fillAggregate(Declared &d, int offset, const std::function<int()> &declareLate,
+                              const std::string &symbol) {
+    consume("=");
+    Init in;
+    {
+        OverloadTarget hold(*this, d.type);
+        in = parseInitialiser();
+    }
+    if (d.type->isArray() && d.type->length() < 0) {
+        d.type = types_.arrayOf(d.type->pointee(), inferredLength(in, d.type->pointee(), d.pos));
+        offset = declareLate();
+    }
+    const Declared *const staticWas = initRootStatic_;
+    const std::string symbolWas = initRootSymbol_;
+    const Declared root = d;
+    if (!symbol.empty()) { initRootStatic_ = &root; initRootSymbol_ = symbol; }
+
+    const Type *plain = d.type->innermostElement()->unqualified();
+    std::vector<StmtPtr> all;
+    std::vector<InitStep> path;
+    if (!symbol.empty() || !d.type->isArray() || destructorOf(plain) == nullptr) {
+        emitInit(d.name, path, d.type, in, all);
+        flushTemporaries(all);
+        initRootStatic_ = staticWas;
+        initRootSymbol_ = symbolWas;
+        return StmtPtr(new Block(std::move(all)));
+    }
+    const int builtSlot = allocateFrameSlot(types_.intType());
+    const auto builtNow = [&](long long n) {
+        ExprPtr slot(Var::local("$i", builtSlot));
+        slot->setType(types_.intType());
+        ExprPtr value(new Num(n));
+        value->setType(types_.intType());
+        ExprPtr set(new Assign(std::move(slot), std::move(value)));
+        set->setType(types_.intType());
+        all.push_back(StmtPtr(new ExprStmt(std::move(set))));
+    };
+    builtNow(0);
+    long long built = 0;
+    const std::function<void(const Type *, InitCursor &)> fill = [&](const Type *t, InitCursor &c) {
+        const Type *elem = t->pointee();
+        for (long long i = 0; i < t->length(); i++) {
+            path.push_back(InitStep{ nullptr, i });
+            if (elem->isArray() && !c.done() && c.cur().isList) {
+                InitCursor row{ &c.cur().items, 0 };
+                const std::size_t pos = c.cur().pos;
+                c.at++;
+                fill(elem, row);
+                if (!row.done()) src_.fail(pos, "too many initialisers for '" + elem->describe() + "'");
+            } else if (elem->isArray()) {
+                fill(elem, c);
+            } else {
+                if (c.done()) initZero(d.name, path, elem, d.pos, all);
+                else          emitFill(d.name, path, elem, c, all);
+                builtNow(++built);
+            }
+            path.pop_back();
+        }
+    };
+    InitCursor c{ &in.items, 0 };
+    fill(d.type, c);
+    if (!c.done()) src_.fail(c.cur().pos, "too many initialisers for '" + d.type->describe() + "'");
+    flushTemporaries(all);
+    Alive whole{ d.name, offset, plain };
+    whole.builtSlot = builtSlot;
+    return guardSubobject(StmtPtr(new Block(std::move(all))), whole, d.pos);
+}
+
+// `= {v` or `{v` ahead of an aggregate, or an array of them, that has a destructor or a constructor to run.
+bool Parser::aggregateListAhead(const Type *t) const {
+    const std::size_t at = peek().is("=") ? 1 : 0;
+    const Type *cls = t->innermostElement()->unqualified();
+    return cls->isStructOrUnion() && !cls->isMemberFunctionPointer() && peekAt(at).is("{") && !peekAt(at + 1).is("}") &&
+           isAggregateClass(cls);
+}
+
 void Parser::initStore(const std::string &name, std::vector<InitStep> &path,
                        ExprPtr value, std::size_t pos,
                        std::vector<StmtPtr> &out) {
@@ -416,17 +525,10 @@ void Parser::emitFill(const std::string &name, std::vector<InitStep> &path,
     }
     // **[dcl.init.aggr]/11: an expression that converts to the member initialises it** - `W<G> w{g}` copies
     // g into the G member; braces are elided only where it does not, into the member's own first member.
-    if (type->isStructOrUnion() && !type->isMemberFunctionPointer() && item.value != nullptr &&
-        item.value->type() != nullptr) {
-        const Type *vt = item.value->type();
-        if (vt->isReference()) vt = vt->referent();
-        vt = vt->unqualified();
-        const Type *to = type->unqualified();
-        if (vt == to || (vt->isStructOrUnion() && publicBaseOffset(vt, to) >= 0)) {
-            c.at++;
-            initStore(name, path, decay(std::move(item.value)), item.pos, out);
-            return;
-        }
+    if (fillsWhole(type, item)) {
+        c.at++;
+        initCopy(name, path, type, std::move(item.value), item.pos, out);
+        return;
     }
     // A pointer to a member function is laid out as a struct here, and it is still one value:
     // `{&B::vf, &B::nf}` fills two of them, not the first one's fields (1.27, 2026-10-21, review
@@ -495,7 +597,7 @@ void Parser::emitInit(const std::string &name, std::vector<InitStep> &path,
     } else if (type->isStructOrUnion()) {
 
         if (!in.isList) {
-            initStore(name, path, decay(std::move(in.value)), in.pos, out);
+            initCopy(name, path, type, std::move(in.value), in.pos, out);
             return;
         }
         // [dcl.init.list]/3: a list with values initialises an aggregate member by member, and a class
@@ -1576,6 +1678,13 @@ std::vector<StmtPtr> Parser::buildStaticConstruction(const Declared &d,
         registerDestruction(d, symbol, helper, only);
         return only;
     }
+    if (aggregateListAhead(d.type)) {
+        std::vector<StmtPtr> out;
+        Declared filled = d;
+        out.push_back(fillAggregate(filled, 0, [] { return 0; }, symbol));
+        registerDestruction(d, symbol, helper, out);
+        return out;
+    }
     if (isInitializerListType(d.type)) staticIlFor_ = symbol;
     CtorInit ci;
     try {
@@ -1619,7 +1728,8 @@ std::vector<StmtPtr> Parser::buildStaticArrayConstruction(Declared &d,
     if (peek().is("=") && !listed)
         src_.fail(d.pos, "an array of '" + plain->describe() + "' is "
                          "initialised from a braced list, '= { ... }'");
-    if (listed && !hasConstructors(plain->tag()))
+    const bool aggregate = aggregateListAhead(d.type);
+    if (listed && !aggregate && !hasConstructors(plain->tag()))
         src_.fail(d.pos, "a braced list for an array of '" + plain->describe() +
                          "', a class with a destructor and no constructor, is "
                          "not supported yet");
@@ -1628,7 +1738,9 @@ std::vector<StmtPtr> Parser::buildStaticArrayConstruction(Declared &d,
                          "to take one from");
     // `S g[] = {...}`: each element copy-initialised from its initialiser, as a local's are.
     std::vector<StmtPtr> out;
-    if (listed) {
+    if (aggregate) {
+        out.push_back(fillAggregate(d, 0, [] { return 0; }, symbol));
+    } else if (listed) {
         consume("=");
         out.push_back(constructLocalArrayFromList(d, 0, [] { return 0; }, symbol));
     }

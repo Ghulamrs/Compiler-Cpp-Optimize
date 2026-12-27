@@ -1,0 +1,12 @@
+one 1, a string too long to sit inside its object 3, three 4,  0, y 6, four 7, m 9, b 11, 8 55
+kept 1, q 3, 21 23
+a value that is long enough for the heap 12, made 12, elided 1, changed, and just as long as the first value was 12, 
+3 3 f2 12, changed, and just as long as the first value was 12, m+ 12, l 3, 0 0,  0, 3 3, 
+arg! 4, ref 5, new 6, n1 1,  0, 8 9 4 4
+kept 2, q 4, 21 24
+a value that is long enough for the heap 12, made 12, elided 1, changed, and just as long as the first value was 12, 
+3 3 f2 12, changed, and just as long as the first value was 12, m+ 12, l 3, 0 0,  0, 3 3, 
+arg! 4, ref 5, new 6, n1 1,  0, 8 9 4 4
+1 5 3
+caught 13
+left 0

@@ -597,8 +597,17 @@ ExprPtr Parser::constructListedElement(const Type *made, Init &clause, ExprPtr a
     if (clause.isList && clause.items.empty())
         src_.fail(where, "'{}' for " + what + " is not supported yet - leave the element out of "
                          "the list, which value-initialises it");
-    if (clause.isList && isAggregateClass(made))
-        src_.fail(where, "an aggregate built from braces as " + what + " is not supported yet");
+    if (clause.isList && isAggregateClass(made)) {
+        clause.value = listTemporaryFrom(made, clause, true, where);
+        clause.isList = false;
+        if (copyConstructorOf(made) == nullptr && moveConstructorOf(made) == nullptr) {
+            ExprPtr there(new Unary('*', std::move(at)));
+            there->setType(made);
+            ExprPtr store(new Assign(std::move(there), std::move(clause.value)));
+            store->setType(made);
+            return store;
+        }
+    }
     std::vector<ExprPtr> args;
     const Type *ilType = nullptr;
     Signature ctor = Signature();
@@ -2059,8 +2068,7 @@ ExprPtr Parser::newExpression(std::size_t pos) {
     // is refused by name rather than half-built. A class with constructors is
     // built by calling one, here as much as on the stack.
     checkNotAbstract(made, pos, "the object 'new' would make");
-    const bool constructed = made->isStructOrUnion() && !made->tag().empty() &&
-                             hasConstructors(made->tag());
+    bool constructed = made->isStructOrUnion() && !made->tag().empty() && hasConstructors(made->tag());
     std::vector<ExprPtr> ctorArgs;
     bool hasInit = false;
     ExprPtr init;
@@ -2074,8 +2082,13 @@ ExprPtr Parser::newExpression(std::size_t pos) {
     if (braces && !peekAt(1).is("}")) {
         Init in = parseInitialiser();
         if (array) elements = std::move(in.items);
-        else if (constructed) listConstructor(made, in, ctorArgs, false, pos);
+        else if (constructed && !isAggregateClass(made)) listConstructor(made, in, ctorArgs, false, pos);
         else init = listTemporaryFrom(made, in, false, pos);
+        // An aggregate's list makes a temporary, and the object is moved from it - by a constructor, or its bytes.
+        if (init != nullptr && constructed) {
+            constructed = copyConstructorOf(made) != nullptr || moveConstructorOf(made) != nullptr;
+            if (constructed) ctorArgs.push_back(std::move(init));
+        }
         hasInit = true;
     } else if (braces) {
         at_ += 2;
