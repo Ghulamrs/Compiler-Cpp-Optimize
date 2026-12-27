@@ -115,6 +115,7 @@
     <ClCompile Include="..\src\backend\Masm.cpp" />
     <ClCompile Include="..\src\backend\Spelling.cpp" />
     <ClCompile Include="..\src\backend\Tms6747.cpp" />
+    <ClCompile Include="..\src\backend\Vectorize.cpp" />
     <ClCompile Include="..\src\backend\Walker.cpp" />
     <ClCompile Include="..\src\backend\X86_64Linux.cpp" />
     <ClCompile Include="..\src\backend\X86_64Windows.cpp" />

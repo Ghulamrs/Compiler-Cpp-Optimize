@@ -21,6 +21,8 @@ bool catchesHere(const Node &n);
 bool holdsAsm(const Node &n);
 // Every call a body makes, a throw's __cxa_throw among them: what can let an exception out of it.
 std::vector<const Call *> callsMade(const Node &n);
+// What stands under every `&` in it.
+std::vector<const Expr *> addressesTaken(const Node &n);
 
 class Walker : public CodeGen {
 public:
@@ -256,6 +258,8 @@ protected:
     void closeBlock(int scope, bool kept = false);
 
     int nextLabel() { return labels_++; }
+    // Called with a `for`'s first clause written: a target may put a loop of its own in front, for the first elements.
+    virtual void loopAhead(const For &n) { (void)n; }
     void resetLabels() { labels_ = 0; }
     struct JumpTargets { std::string brk; std::string cont; };
     std::vector<JumpTargets> jumps_;

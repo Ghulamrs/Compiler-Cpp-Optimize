@@ -1,0 +1,3 @@
+x86_64-linux  clang writes abs() in place and names nothing; cxx1 calls it where the loop is taken an element at a time.
+x86_64-windows  the same abs().
+arm64-darwin  the same abs().

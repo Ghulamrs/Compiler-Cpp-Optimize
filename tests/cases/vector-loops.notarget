@@ -1,0 +1,1 @@
+tms6747  vectors are x86-64's, and the emulator takes half a minute over the 952 loops at -O0; it runs them right at every level.

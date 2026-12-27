@@ -14,6 +14,7 @@ public:
     bool alloca = false;     // an `_alloca` (Call::isAlloca)
     bool asmText = false;    // an asm declaration (Call::isAsm, 1.96)
     bool catches = false;    // a `try` with a handler: Microsoft's catch, or an Itanium row with types
+    std::vector<const Expr *> addresses;
     std::vector<const Call *> calls;   // every call the body makes, a throw's __cxa_throw included
     void note(const Expr &n) { if (n.type() != nullptr && n.type()->isVolatile()) seen = true; }
     void visit(const Num &) override {}
@@ -33,7 +34,11 @@ public:
     void visit(const VaStart &n) override { n.list().accept(*this); }
     void visit(const VaArg &n) override { n.list().accept(*this); }
     void visit(const Assign &n) override { n.target().accept(*this); n.value().accept(*this); }
-    void visit(const Unary &n) override { note(n); n.operand().accept(*this); }
+    void visit(const Unary &n) override {
+        note(n);
+        if (n.op() == '&') addresses.push_back(&n.operand());
+        n.operand().accept(*this);
+    }
     void visit(const Binary &n) override { n.lhs().accept(*this); n.rhs().accept(*this); }
     void visit(const Postfix &n) override { n.target().accept(*this); }
     void visit(const Cast &n) override { n.value().accept(*this); }
@@ -93,6 +98,12 @@ bool catchesHere(const Node &n) {
     VolatileScan scan;
     n.accept(scan);
     return scan.catches;
+}
+
+std::vector<const Expr *> addressesTaken(const Node &n) {
+    VolatileScan scan;
+    n.accept(scan);
+    return scan.addresses;
 }
 
 std::vector<const Call *> callsMade(const Node &n) {
@@ -259,6 +270,7 @@ void Walker::visit(const For &n) {
     jumps_.push_back({ label("end", id), label("step", id) });
 
     if (n.init()) n.init()->accept(*this);
+    loopAhead(n);
     defineLabel(label("begin", id));
     if (n.cond()) {
 

@@ -24,7 +24,8 @@ bool fitsInt(long long v) { return v >= -(1LL << 31) && v < (1LL << 31); }
 // An SSE instruction: a mandatory prefix and the 0F escape in front of the opcode.
 bool sse(const std::string &m) {
     return endsWith(m, "sd") || endsWith(m, "ss") || endsWith(m, "pd") || endsWith(m, "ps") || startsWith(m, "cvt") ||
-           startsWith(m, "ucomi") || startsWith(m, "comi") || m == "pxor" || m == "movd" || m == "movq";
+           startsWith(m, "ucomi") || startsWith(m, "comi") || m == "movd" || m == "movq" || startsWith(m, "movdq") ||
+           (m[0] == 'p' && !startsWith(m, "push") && !startsWith(m, "pop"));
 }
 
 // An instruction whose opcode has the 0F escape: imul r,r/m, the extensions, setcc, cmovcc.

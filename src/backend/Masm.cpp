@@ -163,6 +163,7 @@ const char *ptrFor(int bytes) {
     case 2: return "WORD PTR ";
     case 4: return "DWORD PTR ";
     case 8: return "QWORD PTR ";
+    case 16: return "XMMWORD PTR ";
     default: return "";
     }
 }
@@ -208,11 +209,20 @@ const Rule kRules[] = {
     { "movsd", "movsd", 8 }, { "movss", "movss", 4 },
     { "movapd", "movapd", 0 }, { "movaps", "movaps", 0 },
     { "sqrtsd", "sqrtsd", 0 }, { "andpd", "andpd", 0 },          // sqrt and fabs as instructions (2026-12-20)
-    { "movd", "movd", 0 },
+    { "movd", "movd", 4 },
     { "addsd", "addsd", 8 }, { "subsd", "subsd", 8 },
     { "mulsd", "mulsd", 8 }, { "divsd", "divsd", 8 },
     { "addss", "addss", 0 }, { "subss", "subss", 0 },
     { "mulss", "mulss", 0 }, { "divss", "divss", 0 },
+    // Four or two lanes at once (Vectorize.cpp).
+    { "movups", "movups", 16 }, { "movdqu", "movdqu", 16 }, { "movdqa", "movdqa", 16 }, { "paddd", "paddd", 16 },
+    { "psubd", "psubd", 16 }, { "pmaddwd", "pmaddwd", 16 }, { "pmuludq", "pmuludq", 16 }, { "pand", "pand", 16 },
+    { "pandn", "pandn", 16 }, { "por", "por", 16 }, { "pcmpgtd", "pcmpgtd", 16 }, { "pcmpeqd", "pcmpeqd", 16 },
+    { "punpcklbw", "punpcklbw", 16 }, { "punpcklwd", "punpcklwd", 16 }, { "punpckldq", "punpckldq", 16 },
+    { "punpcklqdq", "punpcklqdq", 16 }, { "psrad", "psrad", 0 }, { "psrld", "psrld", 0 }, { "pslld", "pslld", 0 },
+    { "psrlq", "psrlq", 0 }, { "psllq", "psllq", 0 }, { "psrldq", "psrldq", 0 }, { "addps", "addps", 16 },
+    { "subps", "subps", 16 }, { "mulps", "mulps", 16 }, { "divps", "divps", 16 }, { "addpd", "addpd", 16 },
+    { "subpd", "subpd", 16 }, { "mulpd", "mulpd", 16 }, { "divpd", "divpd", 16 },
     { "ucomisd", "ucomisd", 0 }, { "ucomiss", "ucomiss", 0 },
     { "pxor", "pxor", 0 }, { "xorpd", "xorpd", 0 }, { "xorps", "xorps", 0 },
     { "cvtsi2sdq", "cvtsi2sd", 8 }, { "cvtsi2ssq", "cvtsi2ss", 8 },

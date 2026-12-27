@@ -11,6 +11,14 @@ using namespace opt;
 
 namespace {
 
+// An occurrence's place: the two operands' registers, then the two operands' index registers.
+const int kPlaces = 4;
+
+Reg &regAt(Instr &i, int place) {
+    Operand &o = place & 1 ? i.b : i.a;
+    return place & 2 ? o.index : o.reg;
+}
+
 // The registers webs are made of: the general ones but the frame's.
 bool candidate(int r) { return r >= 0 && r < kGprs && !frameReg(r); }
 
@@ -56,6 +64,14 @@ std::vector<Webs::Occurrence> Webs::occurrencesOf(const Instr &i, int entry) {
     const unsigned role[2] = {roles.a, roles.b};
     for (int n = 0; n < 2; ++n) {
         const Operand &o = *ops[n];
+        if (o.indexed() && candidate(o.index.id)) {
+            Occurrence ix;
+            ix.entry = entry;
+            ix.operand = n + 2;
+            ix.reg = o.index.id;
+            ix.read = true;
+            out.push_back(ix);
+        }
         if (!candidate(o.reg.id)) continue;
         Occurrence oc;
         oc.entry = entry;
@@ -68,7 +84,6 @@ std::vector<Webs::Occurrence> Webs::occurrencesOf(const Instr &i, int entry) {
             oc.pinned = n == 0 && isShift(i.m);
             oc.tied = role[n] == 0;
         } else if (o.basedOnReg() || o.kind == Operand::Indirect) {
-            assert(o.scale == 0 && "fold-index makes indexed operands after webs and allocate");
             oc.read = true;
         } else {
             continue;
@@ -149,7 +164,7 @@ bool Webs::splitPinned() {
 void Webs::makeDefinitions() {
     const Stream &s = fn_.stream;
     occ_.assign(s.size(), std::vector<Occurrence>());
-    defAt_.assign(s.size(), std::vector<int>(2, -1));
+    defAt_.assign(s.size(), std::vector<int>(kPlaces, -1));
     implicitDef_.assign(s.size(), std::vector<int>());
     for (int k = 0; k < static_cast<int>(s.size()); ++k) {
         if (s[k].kind != Entry::Ins || s[k].dead) continue;
@@ -193,7 +208,7 @@ void Webs::joinUsesToDefinitions() {
     ReachingDefs rd;
     rd.solve(f, s, kGprs, lastDef, unknownIn_);
 
-    useWeb_.assign(s.size(), std::vector<int>(2, -1));
+    useWeb_.assign(s.size(), std::vector<int>(kPlaces, -1));
     for (int b = 0; b < static_cast<int>(f.blocks.size()); ++b) {
         std::vector<DefList> reach = rd.in[b];
         for (int k = f.blocks[b].begin; k < f.blocks[b].end; ++k) {
@@ -251,8 +266,7 @@ void Webs::renameToPseudos() {
                 pseudoOf[root] = kFirstPseudo + count();
                 home_.push_back(o.reg);
             }
-            Operand &op = o.operand == 0 ? s[k].ins.a : s[k].ins.b;
-            op.reg.id = pseudoOf[root];
+            regAt(s[k].ins, o.operand).id = pseudoOf[root];
             fn_.flow.effects[k] = effectsOf(s[k].ins, fn_.convention);
         }
     }
@@ -275,6 +289,10 @@ void Webs::assign(Function &fn, const std::vector<int> &colour) {
         if (e.kind != Entry::Ins) continue;
         bool renamed = false;
         for (Operand *o : {&e.ins.a, &e.ins.b}) {
+            if (o->indexed() && isPseudo(o->index.id) && colour[o->index.id - kFirstPseudo] >= 0) {
+                o->index.id = colour[o->index.id - kFirstPseudo];
+                renamed = true;
+            }
             if (!isPseudo(o->reg.id) || colour[o->reg.id - kFirstPseudo] == kAsIs) continue;
             const int c = colour[o->reg.id - kFirstPseudo];
             if (c >= 0) o->reg.id = c;

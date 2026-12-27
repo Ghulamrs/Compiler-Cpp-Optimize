@@ -63,6 +63,7 @@ void Allocator::findUses() {
         const unsigned role[2] = {roles.a, roles.b};
         for (int n = 0; n < 2; ++n) {
             const Operand &o = *ops[n];
+            if (o.indexed() && isPseudo(o.index.id)) uses_[k].push_back(Use{indexOf(o.index.id), true, false});
             if (!isPseudo(o.reg.id)) continue;
             Use u{indexOf(o.reg.id), false, false};
             if (o.kind == Operand::Register) {
@@ -149,7 +150,7 @@ void Allocator::buildInterference() {
                 o->reg.id >= 0 && o->reg.id < kPhysical)
                 mentioned |= bit(o->reg.id);
         for (const Operand *o : {&e.ins.a, &e.ins.b})
-            if (o->indexed()) mentioned |= bit(o->index.id);
+            if (o->indexed() && o->index.id < kPhysical) mentioned |= bit(o->index.id);
     }
     offered_ = 0;
     for (int r = 0; r < kGprs; ++r)

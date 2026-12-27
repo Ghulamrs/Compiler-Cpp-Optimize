@@ -226,6 +226,11 @@ private:
     // level's costs, which sites are worth it.
     const Function *inlineTarget(const Call &n, int stackSlots) const;
     void walkInPlace(const Function &fn);
+    // The loops taken two vectors a turn (Vectorize.cpp), and the offsets of the locals whose address is formed in the body being walked.
+    friend class LoopVectorizer;
+    void loopAhead(const For &n) override;
+    const std::set<int> &addressed();
+    std::map<const Function *, std::set<int> > addressed_;
     // fabs and sqrt of a double as instructions when optimizing (C's, not one the unit defines).
     bool mathInPlace(const Call &n);
     std::unique_ptr<Inliner> inliner_;
