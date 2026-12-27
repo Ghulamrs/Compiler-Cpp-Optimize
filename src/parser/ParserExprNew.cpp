@@ -2347,6 +2347,25 @@ ExprPtr Parser::newExpression(std::size_t pos) {
     ExprPtr typed(new Cast(pointer, std::move(raw)));
     typed->setType(pointer);
 
+    const auto zeroed = [&](const std::string &name, int at, ExprPtr count) {
+        ExprPtr start(Var::local(name, at));
+        start->setType(pointer);
+        ExprPtr asVoid(new Cast(voidPtr, std::move(start)));
+        asVoid->setType(voidPtr);
+        ExprPtr zero(new Num(0LL));
+        zero->setType(types_.intType());
+        std::vector<ExprPtr> args;
+        args.push_back(std::move(asVoid));
+        args.push_back(std::move(zero));
+        args.push_back(std::move(count));
+        std::vector<int> argSlots(args.size(), 0);
+        Call *fill = new Call("memset", nullptr, std::move(args), false, 0, -1, std::move(argSlots));
+        fill->setSymbol("memset");
+        ExprPtr made(fill);
+        made->setType(voidPtr);
+        return made;
+    };
+
     // **`new T[n]` of a class runs the default constructor once per element**
     // - [expr.new]/17 - by the class's loop, given the array and the count.
     if (constructed && array) {
@@ -2361,6 +2380,17 @@ ExprPtr Parser::newExpression(std::size_t pos) {
         const Signature *dtor = destructorOf(made);
         std::vector<Temporary> listed;
         ExprPtr built;
+        // [dcl.init]/8: value-initialised, an element is zeroed before a constructor nobody wrote runs.
+        const Signature *implied = hasInit && !allListed ? defaultConstructorOf(made) : nullptr;
+        if (implied != nullptr && implied->implicit) {
+            ExprPtr n(Var::local(countTemp, countSlot));
+            n->setType(sizeT);
+            ExprPtr size(new Num(static_cast<long long>(made->size(target_))));
+            size->setType(sizeT);
+            ExprPtr all(new Binary(BinOp::Mul, std::move(n), std::move(size)));
+            all->setType(sizeT);
+            built = zeroed(baseTemp, baseSlot, std::move(all));
+        }
         for (std::size_t i = 0; i < elements.size(); i++) {
             ExprPtr one = constructListedElement(made, elements[i],
                                                  elementAddress(baseTemp, baseSlot, made, i), pos);
@@ -2448,25 +2478,9 @@ ExprPtr Parser::newExpression(std::size_t pos) {
         // **n elements zeroed by the platform's `memset`**, as the storage came
         // from its `operator new[]`: n is a run-time value and this expression
         // language has no loop. It is also what clang emits for the same line.
-        const Type *voidPtr = types_.pointerTo(types_.get(Kind::Void));
-        std::vector<ExprPtr> args;
-        ExprPtr at(Var::local(temp, slot));
-        at->setType(pointer);
-        ExprPtr asVoid(new Cast(voidPtr, std::move(at)));
-        asVoid->setType(voidPtr);
-        args.push_back(std::move(asVoid));
-        ExprPtr zero(new Num(0LL));
-        zero->setType(types_.intType());
-        args.push_back(std::move(zero));
         ExprPtr n(Var::local(bytesTemp, bytesSlot));
         n->setType(sizeT);
-        args.push_back(std::move(n));
-        std::vector<int> argSlots(args.size(), 0);
-        Call *fill = new Call("memset", nullptr, std::move(args), false, 0, -1,
-                              std::move(argSlots));
-        fill->setSymbol("memset");
-        ExprPtr filled(fill);
-        filled->setType(voidPtr);
+        ExprPtr filled = zeroed(temp, slot, std::move(n));
         // Then the listed elements over the zeroes.
         for (std::size_t i = 0; i < elements.size(); i++) {
             ExprPtr value = listedElementValue(made, elements[i]);
