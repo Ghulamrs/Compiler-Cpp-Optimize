@@ -216,6 +216,9 @@ public:
     virtual void loopAlign(int bytes) { (void)bytes; }
     // A small leaf, with its estimated bytes: the same pad, put in front of the label functionBegin wrote.
     virtual void functionAlign(int bytes) { (void)bytes; }
+    // Where every function of the file starts, set before the first one. On Windows alone, whose functions had no
+    // alignment: the same loop ran 38% slower where the code before it had changed length (2026-12-27).
+    virtual void functionBoundary(int n) { (void)n; }
     virtual void zero(int n) = 0;
     virtual void dataInt(int size, long long v) = 0;
 
@@ -307,6 +310,7 @@ protected:
 class CoffSpelling final : public GnuSpelling {
 public:
     explicit CoffSpelling(std::string &o) : GnuSpelling(o) {}
+    void functionBoundary(int n) override { boundary_ = n; }
 
     void functionBegin(const std::string &name, bool exported,
                        bool mergeable) override;
@@ -352,6 +356,7 @@ private:
     int frameSize_ = 0;
     // Whether this definition went into a COMDAT, which decides where its unwind data goes.
     bool mergeable_ = false;
+    int boundary_ = 0;
     // **A data COMDAT is one object's section, and the next object must not
     // inherit it.** weakDefinition opens `.section .rdata,"dr",discard,"X"`
     // and nothing closed it, so the global emitted after X.

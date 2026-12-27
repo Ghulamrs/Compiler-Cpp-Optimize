@@ -85,6 +85,7 @@ public:
     void objectSize(const std::string &name, int size) override;
     void align(int n) override;
     void loopAlign(int bytes) override;
+    void functionBoundary(int n) override { boundary_ = n; }
     void zero(int n) override;
     void dataInt(int size, long long v) override;
     void dataSym(const std::string &sym, long long off) override;
@@ -109,6 +110,7 @@ private:
     // a global's is opened at its ALIGN, where its alignment is known, and closed by the next
     // object's ALIGN, a section change, a function or the end of the file.
     bool mergeable_ = false;          // the open function is in a COMDAT
+    int boundary_ = 0;                // where functions start, past the 16 of .CODE: in a segment of their own
     std::string pendingComdat_;       // weakDefinition named the next object
     std::string dataBlock_;           // the segment an ENDS is owed to
     bool dataBlockUsed_ = false;      // its object has begun: the next ALIGN closes it

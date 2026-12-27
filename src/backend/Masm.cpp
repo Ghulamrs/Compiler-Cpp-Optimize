@@ -485,7 +485,11 @@ void MasmSpelling::functionBegin(const std::string &name, bool exported,
     closeDataBlock();
     if (seg_ != Code) { o_ += "\n.CODE\n"; seg_ = Code; }
     mergeable_ = comdat_ && mergeable;
-    if (mergeable_) o_ += ".text$mn SEGMENT ALIGN(16) 'CODE' COMDAT(" + mangle(name) + ")\n";
+    if (mergeable_) o_ += ".text$mn SEGMENT ALIGN(" + std::to_string(boundary_ > 0 ? boundary_ : 16) + ") 'CODE' COMDAT(" + mangle(name) + ")\n";
+    else if (boundary_ > 0) {
+        const std::string n = std::to_string(boundary_);
+        o_ += ".text$n" + n + " SEGMENT ALIGN(" + n + ") 'CODE'\n  ALIGN " + n + "\n";
+    }
 
     // **`PROC`, not `PROC FRAME`, and the unwind data written by hand.** No MASM
     // directive reaches the handler *data* inside UNWIND_INFO, and cl writes
@@ -605,6 +609,7 @@ void MasmSpelling::functionEnd(const std::string &name) {
     o_ += "$LNend$" + m + ":\n";
     o_ += m + " ENDP\n";
     if (mergeable_) o_ += ".text$mn ENDS\n";
+    else if (boundary_ > 0) o_ += ".text$n" + std::to_string(boundary_) + " ENDS\n";
 
     // READONLY and the alignment, or the linker finds two .pdata
     // sections with different attributes and says so.

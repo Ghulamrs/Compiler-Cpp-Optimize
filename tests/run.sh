@@ -114,6 +114,19 @@ done
 if [ $faok = 1 ]; then pass=$((pass + 1)); else
     echo "FAIL $fa: wanted .p2align 6,, before the indirect leaves and none before the direct ones"; fail=$((fail + 1)); fi
 
+# On Windows every function starts a 64-byte line at -O2, in both spellings, and none is moved below it (2026-12-27).
+wa=tests/cases/function-align-indirect.cpp; waok=1
+for m in masm gnu; do for l in 1 2; do
+    cxx1 -nologo -S -O$l -arch x86_64-windows -masm=$m "$wa" -o "$OUT/wa-$m$l.s" 2>/dev/null || waok=0
+    awk -v want=$((l - 1)) '
+        / SEGMENT ALIGN\(64\) .CODE. COMDAT|^  ALIGN 64$|^  \.balign 64$/ { aligned = 1; next }
+        / PROC$|^("\?[^"]*@@[QUY][^"]*"|main):$/ && !/\$catch|\$dtor/ { if (aligned != want) bad = 1; seen++ }
+        !/^  \.p2align/ { aligned = 0 }
+        END { exit bad || seen < 6 }' "$OUT/wa-$m$l.s" || { waok=0; echo "  -masm=$m -O$l"; }
+done; done
+if [ $waok = 1 ]; then pass=$((pass + 1)); else
+    echo "FAIL $wa: wanted every x86_64-windows function on a 64-byte line at -O2 and none at -O1"; fail=$((fail + 1)); fi
+
 # A quoted pattern is several inputs: -S writes a .s beside each, never all of them to stdout.
 mkdir -p "$OUT/pattern"
 printf 'int f() { return 1; }\n' > "$OUT/pattern/a.cpp"; printf 'int g() { return 2; }\n' > "$OUT/pattern/b.cpp"

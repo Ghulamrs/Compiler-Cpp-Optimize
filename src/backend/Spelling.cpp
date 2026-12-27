@@ -292,6 +292,7 @@ void CoffSpelling::functionBegin(const std::string &name, bool exported,
         textSection();
     }
     if (exported) globl(name);
+    if (boundary_ > 0) { o_ += "  .balign "; appendNum(o_, boundary_); o_ += '\n'; }
     functionAt_ = o_.size();
     defLabel(name);
     functionLabel_ = o_.substr(functionAt_);
