@@ -131,7 +131,7 @@ StmtPtr Parser::declarationBody() {
 
     if (peek().is(";")) {
         // [class.union]/5: a nameless union's members are locals sharing one slot; a nameless struct is refused.
-        if (base->isStructOrUnion() && base->tag().empty()) {
+        if (base->isUnnamedClass()) {
             std::size_t key = specStart;
             while (key + 1 < at_ && !tokens_[key].is("union") && !tokens_[key].is("struct") && !tokens_[key].is("class")) key++;
             if (base->kind() != Kind::Union)

@@ -197,6 +197,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
     if (peek().kind == TokenKind::Ident) { tag = peek().text; at_++; }
     // **[class.union]/5: an anonymous union** - nameless, a body, a `;` straight after - its members the scope's own.
     const bool anonProper = kind == Kind::Union && tag.empty() && peek().is("{") && anonymousUnionAhead();
+    const bool unnamed = tag.empty() && !anonProper;
 
     // **`final` on a class head forbids deriving from it** - [class]/3 - recorded on the type
     // and checked by every later base clause. Contextual: only in front of the body is it the keyword.
@@ -263,6 +264,8 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
         tag = qualified;
     }
 
+    // What this class's member initialisers are kept under while it is read.
+    const std::string initTag = unnamed && tag.empty() ? "<" + std::to_string(headAt) + ">" : tag;
     Type *type = tag.empty() ? types_.anonymousStruct(kind)
                              : types_.structType(kind, tag);
     if (tag.empty() && within != nullptr && currentFunction_.empty()) type->takeUnnamedMember(within);
@@ -1266,13 +1269,13 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
         // **`struct Inner { ... };` declares a type and no member.**
         if (peek().is(";")) {
             // [class.union]/5: a type declared in an anonymous union, and clang's column is the name's.
-            if (anonProper && (wasEnum || (base->isStructOrUnion() && !base->tag().empty())))
+            if (anonProper && (wasEnum || (base->isStructOrUnion() && !base->isUnnamedClass())))
                 src_.fail(tokens_[itemStart + 1].pos, "types cannot be declared in an anonymous union");
             // An `enum Kind { ... };` in a class body declares a type, no member.
             if (wasEnum) { at_++; continue; }
             // **An anonymous union's members are members of the class around it** - [class.union]/5 - at one
             // offset, with the access where it is written; an anonymous struct is the GNU extension clang refuses.
-            if (base->isStructOrUnion() && base->tag().empty()) {
+            if (base->isUnnamedClass()) {
                 if (base->kind() != Kind::Union)
                     src_.fail(tokens_[itemStart].pos, "anonymous structs are a GNU extension");
                 if (anonProper)
@@ -1307,7 +1310,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                     // Its initialiser was keyed under the nameless tag; it is this class's now.
                     std::map<std::string, MemberInit>::iterator init = memberInit_.find("::" + inner[i].name);
                     if (init != memberInit_.end()) {
-                        memberInit_[tag + "::" + inner[i].name] = init->second;
+                        memberInit_[initTag + "::" + inner[i].name] = init->second;
                         memberInit_.erase(init);
                     }
                 }
@@ -1768,7 +1771,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                         at_ = save;
                     }
                 }
-                memberInit_[tag + "::" + d.name] = MemberInit{ at_, namespaceStack_, boundHere(),
+                memberInit_[initTag + "::" + d.name] = MemberInit{ at_, namespaceStack_, boundHere(),
                                                                     globals_.size(), enums_.size() };
                 skipMemberInitialiser();
             }
@@ -2010,6 +2013,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
         pendingBodies_.swap(rest);
     }
 
+    if (unnamed && tag.empty()) tag = tagForSpecials(type, initTag, headAt, within);
     declareImplicitSpecials(tag, type, pos);
     // After them: an inherited constructor is not user-declared, so it leaves the implicit default one.
     declareInheritingCtors(tag, type, pos);
@@ -2091,7 +2095,7 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
     else
         replayInlineBodies(std::move(mine));
     // `struct { int a; } anon_s;` - no tag and none from a typedef yet: named after its first declarator.
-    if (tag.empty() && !anonProper && currentFunction_.empty()) {
+    if (type->isUnnamedClass() && !anonProper && currentFunction_.empty()) {
         std::size_t k = 0;
         while (peekAt(k).is("*") || peekAt(k).is("&") || peekAt(k).is("&&") || peekAt(k).is("const") ||
                peekAt(k).is("volatile") || peekAt(k).is("("))

@@ -345,7 +345,7 @@ void Parser::topLevel(Program &program) {
 
     if (peek().is(";")) {
         // [class.union]/6: a nameless union declares its members here; a nameless struct is clang's refusal.
-        if (base->isStructOrUnion() && base->tag().empty()) {
+        if (base->isUnnamedClass()) {
             std::size_t key = specStart;
             while (key + 1 < at_ && !tokens_[key].is("union") && !tokens_[key].is("struct") && !tokens_[key].is("class")) key++;
             if (base->kind() != Kind::Union)

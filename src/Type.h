@@ -317,9 +317,18 @@ public:
     // and clang's `$_N` by `index`. Such a specialization has no linkage outside this unit.
     const std::string &unnamedName() const { return cls().unnamed_; }
     int unnamedIndex() const { return cls().unnamedIndex_; }
+    // An unnamed class with a special member of its own has a tag all the same, for the tables and the linker;
+    // to the program it has no name.
+    bool isUnnamedClass() const { return isStructOrUnion() && (tag().empty() || cls().tagIsOurs_); }
+    void giveTag(const std::string &key, const std::string &local) {
+        tag_ = key;
+        local_ = local;
+        displayTag_ = "<unnamed-tag>";
+        inNamespace_ = tagIsOurs_ = true;
+    }
     void nameUnnamed(const std::string &scopedName, int index) const {
         Type &c = const_cast<Type &>(cls());
-        if (!c.tag_.empty() || !c.unnamed_.empty()) return;
+        if (!isUnnamedClass() || !c.unnamed_.empty()) return;
         c.unnamed_ = scopedName;
         c.unnamedIndex_ = index;
     }
@@ -650,6 +659,7 @@ private:
     int unnamedMembers_ = 0;
     bool inNamespace_ = false;
     std::string displayTag_;
+    bool tagIsOurs_ = false;
     const Type *enumScope_ = nullptr;
     // Set on a class that is a template specialization. `local_` is
     // "Box<int,3>" there, which no ABI writes: Itanium wants `3BoxIiLi3EE`

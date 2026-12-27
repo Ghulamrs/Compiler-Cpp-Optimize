@@ -3614,6 +3614,43 @@ std::string Parser::baseConstructorSymbol(const Signature &ctor, const Type *bas
     return ctor.symbol;
 }
 
+// An unnamed class whose special members have work is given a tag to keep them under: the name of the typedef
+// that is about to name it, [dcl.typedef]/9, or one of our own in the unnamed namespace, so that its functions stay
+// this file's. Empty where nothing needs one.
+std::string Parser::tagForSpecials(Type *type, const std::string &initTag, std::size_t headAt, const Type *within) {
+    bool wanted = false;
+    for (const Type::BaseSpec &b : type->bases()) wanted = wanted || hasSpecials(b.type);
+    for (const Member &m : type->members()) {
+        wanted = wanted || memberInit_.count(initTag + "::" + m.name) != 0;
+        if (const Type *mc = memberClass(m.type)) wanted = wanted || hasSpecials(mc);
+    }
+    if (!wanted || type->polymorphic()) return std::string();
+
+    std::string tag;
+    if (headAt > 1 && tokens_[headAt - 2].is("typedef") && peek().kind == TokenKind::Ident &&
+        (peekAt(1).is(";") || peekAt(1).is(",")) && (within != nullptr || currentFunction_.empty())) {
+        tag = (within != nullptr ? within->tag() + "::" : namespacePrefix()) + peek().text;
+        type->nameForLinkage(tag, peek().text, within, within == nullptr && tag != peek().text);
+    } else {
+        const std::string local = "$_U" + std::to_string(unnamedTags_++);
+        tag = "_GLOBAL__N_1::" + local;
+        type->giveTag(tag, local);
+    }
+    declareTypeName(tag, type);
+    for (const Member &m : type->members()) {
+        const auto init = memberInit_.find(initTag + "::" + m.name);
+        if (init == memberInit_.end()) continue;
+        memberInit_[tag + "::" + m.name] = init->second;
+        memberInit_.erase(init);
+    }
+    return tag;
+}
+
+bool Parser::hasSpecials(const Type *cls) const {
+    return hasConstructors(cls->tag()) || destructorOf(cls) != nullptr || copyConstructorOf(cls) != nullptr ||
+           moveConstructorOf(cls) != nullptr || copyAssignOf(cls) != nullptr;
+}
+
 // **A trivial special member is not a function**, and that is measured rather than
 // reasoned: cl and clang emit no symbol for one with no work to do. So an implicit
 // member is declared only where it has some - a vptr, or a base or member to build.

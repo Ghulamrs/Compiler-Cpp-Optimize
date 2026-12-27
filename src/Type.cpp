@@ -129,8 +129,8 @@ std::string Type::describe() const {
     const std::string unnamed = unnamed_.empty() ? std::string("<anonymous>") : unnamed_;
     if (kind_ == Kind::Struct)
         return std::string(isClass_ ? "class " : "struct ") +
-               (tag_.empty() ? unnamed : tag_);
-    if (kind_ == Kind::Union)  return "union "  + (tag_.empty() ? unnamed : tag_);
+               (tag_.empty() || tagIsOurs_ ? unnamed : tag_);
+    if (kind_ == Kind::Union)  return "union "  + (tag_.empty() || tagIsOurs_ ? unnamed : tag_);
     if (kind_ == Kind::DependentExpr) return "decltype(" + expr_->text + ")";
     return name();
 }

@@ -2316,6 +2316,9 @@ private:
     // [dcl.typedef]/9: whether the decl-specifiers in [from, to) define an unnamed class, the one case a typedef
     // gives a class its name for linkage. `typedef T type;` in a template over an unnamed union does not: 1.82,
     // it did, the union's name came to hold a specialization over itself, and std::swap of one never ended.
+    std::string tagForSpecials(Type *type, const std::string &initTag, std::size_t headAt, const Type *within);
+    bool hasSpecials(const Type *cls) const;
+    int unnamedTags_ = 0;
     bool typedefDefinesClass(std::size_t from, std::size_t to) const;
     // Where a written qualified type name ends, **past a template argument list**.
     std::size_t qualifiedTypeEndPastArgs() const;
