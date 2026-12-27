@@ -1009,8 +1009,12 @@ bool Tms6747::cheapValue(const Expr &e, int depth) const {
     if (dynamic_cast<const Var *>(&e)) return true;
     if (const Cast *c = dynamic_cast<const Cast *>(&e)) return cheapValue(c->value(), depth + 1);
     // -x, +x, ~x, !x; never *p, which `p ? *p : 0` must not read where p is null
-    if (const Unary *u = dynamic_cast<const Unary *>(&e))
+    if (const Unary *u = dynamic_cast<const Unary *>(&e)) {
+        const Expr *cond = nullptr, *a = nullptr, *b = nullptr;
+        if (chosenLvalues(*u, cond, a, b))
+            return cheapValue(*cond, depth + 1) && cheapValue(*a, depth + 1) && cheapValue(*b, depth + 1);
         return (u->op() == '-' || u->op() == '+' || u->op() == '~' || u->op() == '!') && cheapValue(u->operand(), depth + 1);
+    }
     if (const Binary *b = dynamic_cast<const Binary *>(&e)) {
         switch (b->op()) {
         case BinOp::Add: case BinOp::Sub: case BinOp::BitAnd: case BinOp::BitOr: case BinOp::BitXor:
@@ -1026,13 +1030,16 @@ bool Tms6747::cheapValue(const Expr &e, int depth) const {
     return false;
 }
 
-void Tms6747::visit(const Conditional &n) {
-    if (optimize_ < 2 || ::skipped("select") || !cheapValue(n, 0)) { Walker::visit(n); return; }
-    n.cond().accept(*this);                       // nonzero is taken, as [A1] reads it
+void Tms6747::choose(const Expr &cond, const Expr &a, const Expr &b) {
+    if (optimize_ < 2 || ::skipped("select") || !cheapValue(cond, 1) || !cheapValue(a, 1) || !cheapValue(b, 1)) {
+        Walker::choose(cond, a, b);
+        return;
+    }
+    cond.accept(*this);                           // nonzero is taken, as [A1] reads it
     push();
-    n.thenArm().accept(*this);
+    a.accept(*this);
     push();
-    n.elseArm().accept(*this);
+    b.accept(*this);
     pop("A6");
     pop("A1");
     out_ << "\t[A1]\tMV\tA6, A4\n";
@@ -1319,7 +1326,11 @@ void Tms6747::visit(const Unary &n) {
         isZero(n.operand().type());
         return;
     case '&': genAddr(n.operand()); return;
-    case '*': n.operand().accept(*this); load(n.type()); return;
+    case '*':
+        if (readChosen(n)) return;
+        n.operand().accept(*this);
+        load(n.type());
+        return;
     default:  unsupported("this unary operator");
     }
 }

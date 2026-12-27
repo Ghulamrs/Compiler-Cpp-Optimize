@@ -173,6 +173,12 @@ struct AlignLoops : Pass {
     bool execute(Function &fn) override { return alignLoops(fn); }
 };
 
+// **A jump over one move becomes a conditional move**, last but for the alignment: no other pass reads a cmov.
+struct SelectMoves : Pass {
+    SelectMoves() : Pass(PassInfo{"select-moves", kFlow | kPropPhysical, 0, kFlow, kTodoBuildFlow}) {}
+    bool execute(Function &fn) override { return selectMoves(fn); }
+};
+
 struct Shrink : Pass {
     Shrink() : Pass(PassInfo{"shrink", kFlow, 0, 0, 0}) {}
     bool execute(Function &fn) override { return shrink(fn.stream, fn.flow, fn.convention); }
@@ -214,7 +220,7 @@ struct Rounds : Group {
 
 }
 
-// **The pipeline**, cxx1's passes.def, in the order the code below declares it: rounds; frame (webs, locals, allocate, rounds, dse-loop); fold-index; finish-frame; shrink-loop; align-loops (-O2).
+// **The pipeline**, cxx1's passes.def, in the order the code below declares it: rounds; frame (webs, locals, allocate, rounds, dse-loop); fold-index; finish-frame; shrink-loop; select-moves; align-loops (-O2).
 // What each pass does, in one line apiece, is the table in CLAUDE.md, "The optimizer's design notes".
 // The two loops rebuild the flow without dropping labels, where rounds does both: that is how the driver did it before the manager, and a label dropped there could change what is emitted - kept, and noted.
 std::unique_ptr<Pass> pipelineFor() {
@@ -242,6 +248,7 @@ std::unique_ptr<Pass> pipelineFor() {
     shrinkLoop->add(std::unique_ptr<Pass>(new Shrink()));
     shrinkLoop->add(rounds<Rounds>());
     top->add(std::move(shrinkLoop));
+    top->add(std::unique_ptr<Pass>(new SelectMoves()));
     top->add(std::unique_ptr<Pass>(new AlignLoops()));
     return std::unique_ptr<Pass>(top.release());
 }

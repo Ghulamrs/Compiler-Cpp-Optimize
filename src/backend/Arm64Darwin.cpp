@@ -564,6 +564,7 @@ void Arm64Darwin::visit(const Unary &n) {
         genAddr(n.operand());
         return;
     case '*':
+        if (readChosen(n)) return;
         n.operand().accept(*this);
         load(n.type());
         return;

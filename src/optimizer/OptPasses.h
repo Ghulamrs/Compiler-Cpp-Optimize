@@ -44,6 +44,8 @@ int leafBytes(const Function &fn);
 
 // **A jump that only jumps on, and a constant that decides the compare-and-branch it reaches** - see OptJumps.cpp.
 bool threadJumps(Function &fn);
+// **A jump over one move is that move made on the opposite condition** (cmov) - see OptJumps.cpp.
+bool selectMoves(Function &fn);
 
 // A local the walker placed in the frame, rbp-relative.
 struct Local {

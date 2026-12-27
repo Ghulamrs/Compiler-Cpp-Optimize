@@ -327,15 +327,40 @@ void Walker::visit(const Label &n) {
     n.body().accept(*this);
 }
 
-void Walker::visit(const Conditional &n) {
+void Walker::visit(const Conditional &n) { choose(n.cond(), n.thenArm(), n.elseArm()); }
+
+void Walker::choose(const Expr &cond, const Expr &a, const Expr &b) {
     int id = nextLabel();
-    genTruth(n.cond());
+    onlyJumpedTo(label("else", id));
+    onlyJumpedTo(label("end", id));
+    genTruth(cond);
     branchIfZero(label("else", id));
-    n.thenArm().accept(*this);
+    a.accept(*this);
     jump(label("end", id));
     defineLabel(label("else", id));
-    n.elseArm().accept(*this);
+    b.accept(*this);
     defineLabel(label("end", id));
+}
+
+bool Walker::chosenLvalues(const Unary &n, const Expr *&cond, const Expr *&a, const Expr *&b) {
+    const Type *t = n.type();
+    if (n.op() != '*' || t == nullptr || !(t->isArithmetic() || t->isPointer())) return false;
+    const Conditional *c = dynamic_cast<const Conditional *>(&n.operand());
+    if (c == nullptr) return false;
+    const Unary *x = dynamic_cast<const Unary *>(&c->thenArm()), *y = dynamic_cast<const Unary *>(&c->elseArm());
+    if (x == nullptr || y == nullptr || x->op() != '&' || y->op() != '&') return false;
+    if (x->operand().type()->unqualified() != t->unqualified() || y->operand().type()->unqualified() != t->unqualified()) return false;
+    cond = &c->cond();
+    a = &x->operand();
+    b = &y->operand();
+    return true;
+}
+
+bool Walker::readChosen(const Unary &n) {
+    const Expr *cond = nullptr, *a = nullptr, *b = nullptr;
+    if (!chosenLvalues(n, cond, a, b)) return false;
+    choose(*cond, *a, *b);
+    return true;
 }
 
 void Walker::visit(const Comma &n) {

@@ -247,6 +247,12 @@ const Rule kRules[] = {
     { "incw", "inc", 2 }, { "incl", "inc", 4 }, { "incq", "inc", 8 },
     { "dec", "dec", 0 }, { "decb", "dec", 1 }, { "decw", "dec", 2 },
     { "decl", "dec", 4 }, { "decq", "dec", 8 }, { "rep movsq", "rep movsq", 0 },
+    { "cmove", "cmove", 0 }, { "cmovne", "cmovne", 0 }, { "cmovz", "cmovz", 0 },
+    { "cmovnz", "cmovnz", 0 }, { "cmovl", "cmovl", 0 }, { "cmovge", "cmovge", 0 },
+    { "cmovle", "cmovle", 0 }, { "cmovg", "cmovg", 0 }, { "cmovb", "cmovb", 0 },
+    { "cmovae", "cmovae", 0 }, { "cmovbe", "cmovbe", 0 }, { "cmova", "cmova", 0 },
+    { "cmovs", "cmovs", 0 }, { "cmovns", "cmovns", 0 }, { "cmovp", "cmovp", 0 },
+    { "cmovnp", "cmovnp", 0 }, { "cmovo", "cmovo", 0 }, { "cmovno", "cmovno", 0 },
 };
 
 const Rule *ruleFor(const std::string &m) {

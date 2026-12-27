@@ -202,4 +202,113 @@ bool threadJumps(Function &fn) {
     return changed;
 }
 
+// **`x < y ? x : y` without a jump.** First `jcc L; jmp M; L:` is `j!cc M; L:`; then `jcc L; mov a, r; L:` is
+// `cmov!cc a, r`. A four-byte cmov clears r's upper half whether it moves or not, where the jump kept what was there,
+// so r's last write in the block must be a four-byte one, which cleared it already. The source is a register: memory
+// might not be there to read when the condition fails, and a frame slot was no faster measured.
+// Where each arm moves into r - `jcc L; mov a, r; jmp M; L: mov b, r; M:` - it is `mov b, r; cmov!cc a, r`, and with
+// `movslq` for the two moves the extension follows, once.
+bool selectMoves(Function &fn) {
+    Stream &s = fn.stream;
+    Flow &f = fn.flow;
+    const int n = static_cast<int>(s.size());
+    // The next live instruction after k, past no event but a debugger's; -1 for none.
+    auto next = [&](int k) {
+        for (++k; k < n; ++k) {
+            if (s[k].dead) continue;
+            if (s[k].kind == Entry::Event && !s[k].debug) return -1;
+            if (s[k].kind == Entry::Ins) return k;
+        }
+        return -1;
+    };
+    // Whether `label` stands after k with no live instruction between.
+    auto follows = [&](int k, const std::string &label) {
+        for (++k; k < n; ++k) {
+            if (s[k].dead) continue;
+            if (s[k].kind == Entry::Label && s[k].label == label) return true;
+            if (s[k].kind == Entry::Ins || (s[k].kind == Entry::Event && !s[k].debug)) return false;
+        }
+        return false;
+    };
+    auto labelled = [&](int from, int to) {
+        for (int k = from + 1; k < to; ++k) if (!s[k].dead && s[k].kind == Entry::Label) return true;
+        return false;
+    };
+    // Whether r's last write before k, in its block, was of exactly four bytes.
+    auto upperClear = [&](const Block &blk, int k, int r) {
+        while (--k >= blk.begin) {
+            if (s[k].dead || s[k].kind != Entry::Ins) continue;
+            const Effects &e = f.effects[k];
+            if (!((e.writes | e.partial) & bit(r))) continue;
+            const Instr &i = s[k].ins;
+            const Operand &d = i.operands == 2 ? i.b : i.a;
+            return i.operands > 0 && explicitOnly(i) && gpr(d) && d.reg.id == r && d.reg.width == 4 && !(e.partial & bit(r));
+        }
+        return false;
+    };
+    // Whether a label between two entries may be jumped to, but for one jump to `own`.
+    auto entered = [&](int from, int to, const std::string &own) {
+        for (int k = from + 1; k < to; ++k) {
+            if (s[k].dead || s[k].kind != Entry::Label) continue;
+            if (!fn.jumpOnly.count(s[k].label)) return true;
+            int jumps = s[k].label == own ? -1 : 0;
+            for (const Entry &e : s) if (e.kind == Entry::Ins && !e.dead && isJump(e.ins) && e.ins.a.text == s[k].label) ++jumps;
+            if (jumps > 0) return true;
+        }
+        return false;
+    };
+    // `mov a, r` or `movslq a, r` between two general registers, neither the frame's.
+    auto armOf = [&](const Instr &i) {
+        return i.operands == 2 && gpr(i.a) && gpr(i.b) && !frameReg(i.a.reg.id) && !frameReg(i.b.reg.id) &&
+               ((isMovQL(i.m) && i.a.reg.width == i.b.reg.width && (i.b.reg.width == 4 || i.b.reg.width == 8)) ||
+                (i.m == "movslq" && i.a.reg.width == 4 && i.b.reg.width == 8));
+    };
+    bool changed = false;
+    for (const Block &blk : f.blocks) {
+        int j = -1;
+        for (int k = blk.end - 1; k >= blk.begin && j < 0; --k) if (s[k].kind == Entry::Ins && !s[k].dead) j = k;
+        if (j < 0 || s[j].ins.a.kind != Operand::Label) continue;
+        std::string cc = conditionOf(s[j].ins.m);
+        if (cc.empty() || s[j].ins.m[0] != 'j') continue;
+        int m = next(j);
+        if (m >= 0 && armOf(s[m].ins) && !labelled(j, m)) {
+            const int over = next(m), e = over >= 0 ? next(over) : -1;
+            if (e >= 0 && s[over].ins.m == "jmp" && s[over].ins.a.kind == Operand::Label && !labelled(m, over) &&
+                follows(over, s[j].ins.a.text) && follows(e, s[over].ins.a.text) && armOf(s[e].ins) &&
+                (s[e].ins.m == "movslq") == (s[m].ins.m == "movslq") && s[e].ins.b.reg.id == s[m].ins.b.reg.id &&
+                s[e].ins.b.reg.width == s[m].ins.b.reg.width && !entered(over, e, s[j].ins.a.text)) {
+                const Instr a = s[m].ins, b = s[e].ins;
+                const int r = a.b.reg.id, w = a.a.reg.width;
+                const Operand to = Operand::ofReg(r, w);
+                const bool aThere = a.a.reg.id == r;
+                s[j].ins = Instr{"mov", b.a, to, 2};
+                if (aThere || b.a.reg.id == r) s[j].dead = true;
+                s[m].ins = Instr{"cmov" + (aThere ? cc : inverse(cc)), aThere ? b.a : a.a, to, 2};
+                s[over].dead = changed = true;
+                if (b.m == "movslq") s[e].ins.a = to;
+                else { s[m].ins.home = b.home; s[e].dead = true; }
+                continue;
+            }
+        }
+        if (m >= 0 && s[m].ins.m == "jmp" && s[m].ins.a.kind == Operand::Label && !labelled(j, m) && follows(m, s[j].ins.a.text)) {
+            cc = inverse(cc);
+            s[j].ins.m = "j" + cc;
+            s[j].ins.a = s[m].ins.a;
+            s[m].dead = changed = true;
+            m = next(j);
+        }
+        if (m < 0 || !isMovQL(s[m].ins.m) || s[m].ins.operands != 2 || !follows(m, s[j].ins.a.text)) continue;
+        const Instr mov = s[m].ins;
+        const int w = mov.b.reg.width;
+        if (!gpr(mov.b) || frameReg(mov.b.reg.id) || (w != 4 && w != 8)) continue;
+        if (!gpr(mov.a) || mov.a.reg.width != w) continue;
+        if (w == 4 && !upperClear(blk, j, mov.b.reg.id)) continue;
+        if (entered(j, m, std::string())) continue;
+        s[j].ins = mov;
+        s[j].ins.m = "cmov" + inverse(cc);
+        s[m].dead = changed = true;
+    }
+    return changed;
+}
+
 }

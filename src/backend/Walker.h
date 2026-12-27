@@ -46,6 +46,14 @@ public:
     void visit(const Goto &n) override;
     void visit(const Label &n) override;
     void visit(const Conditional &n) override;
+    // The value of `cond ? a : b`, by a branch; the C6000 selects between cheap arms instead.
+    virtual void choose(const Expr &cond, const Expr &a, const Expr &b);
+    // Says that only jumps name this label, so an optimizer may drop it when none does.
+    virtual void onlyJumpedTo(const std::string &) {}
+    // `*(c ? &a : &b)`, the lvalue `?:` of two scalars: the two lvalues it chooses between, or false.
+    static bool chosenLvalues(const Unary &n, const Expr *&cond, const Expr *&a, const Expr *&b);
+    // Such an lvalue read: the arm is read where it is chosen, and no address is formed. False: not one.
+    bool readChosen(const Unary &n);
     void visit(const Comma &n) override;
     void visit(const Break &n) override;
     void visit(const FuncletLeave &n) override;

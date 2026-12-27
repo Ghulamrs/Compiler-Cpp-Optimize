@@ -663,6 +663,7 @@ void X86_64Linux::visit(const Postfix &n) {
 void X86_64Linux::visit(const Unary &n) {
     if (n.op() == '&') { genAddr(n.operand()); return; }
     if (n.op() == '*') {
+        if (readChosen(n)) return;
         n.operand().accept(*this);
         load(n.type());
         return;

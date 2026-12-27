@@ -210,6 +210,7 @@ private:
     void defineBlockLabel(const std::string &l) override;
     void jump(const std::string &l) override;
     void branchIfZero(const std::string &l) override;
+    void onlyJumpedTo(const std::string &l) override { if (optimizing()) optimizer_->jumpOnly(l); }
     void branchIfNotZero(const std::string &l) override;
     void caseBranch(long long v, const std::string &l) override;
     std::string labelPrefix_;

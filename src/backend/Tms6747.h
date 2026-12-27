@@ -76,7 +76,7 @@ public:
     void visit(const VaStart &) override;
     void visit(const VaArg &) override;
     void visit(const MemberAccess &) override;
-    void visit(const Conditional &) override;
+    void choose(const Expr &cond, const Expr &a, const Expr &b) override;
     // An expression a ?: may evaluate whether its arm is taken or not: no call, no store, no volatile, no division, a
     // value of four bytes at most - constants, variables, casts, comparisons and the cheap arithmetic, ?: of those.
     bool cheapValue(const Expr &e, int depth) const;
