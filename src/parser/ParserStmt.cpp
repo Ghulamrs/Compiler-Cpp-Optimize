@@ -364,50 +364,7 @@ StmtPtr Parser::declarationBody() {
                 continue;  // the comma belongs to the loop condition
             }
 
-            // The backing array and the list object, before the constructor
-            // that reads them - a list-init only.
-            for (std::size_t z = 0; z < ci.ilSetup.size(); z++)
-                inits.push_back(std::move(ci.ilSetup[z]));
-            const std::size_t builtFrom = inits.size();
-
-            // **Copy elision, in the one case worth having it**: where the initialiser is a call
-            // already returning through a hidden pointer, the object is built straight into this
-            // variable. clang does it at -O0, cl does not; both may.
-            Call *made = ci.args.size() == 1 &&
-                         (d.type->nonTrivialCopy() ||
-                          destructorOf(d.type) != nullptr)
-                       ? resultCall(ci.args[0].get()) : nullptr;
-
-            // **And where it is a temporary of the class itself**, `K h = K(5);` and `K h(K(5));`: the temporary
-            // is the variable - its slot is the variable's, no copy or move constructor is called, and what
-            // would have destroyed the temporary at the end of the statement does not (1.78; cl and clang
-            // leave the copy out too, [class.copy]/31).
-            const int isTemporary = !early && quals.alignAs == 0 && ci.args.size() == 1
-                                  ? freshTemporarySlot(*ci.args[0], d.type) : 0;
-
-            if (made != nullptr && made->type() == d.type &&
-                returnsIndirectly(d.type, made->hasThis())) {
-                claimCallResult(*made, off);
-                inits.push_back(StmtPtr(new ExprStmt(std::move(ci.args[0]))));
-            } else if (isTemporary != 0) {
-                adoptTemporary(isTemporary);
-                locals_.back().offset = isTemporary;
-                off = isTemporary;
-                inits.push_back(StmtPtr(new ExprStmt(std::move(ci.args[0]))));
-            } else if (ci.trivialCopy) {
-                ExprPtr target(Var::local(d.name, off));
-                target->setType(d.type);
-                ExprPtr store(new Assign(std::move(target), std::move(ci.args[0])));
-                store->setType(d.type);
-                inits.push_back(StmtPtr(new ExprStmt(std::move(store))));
-            } else {
-                inits.push_back(constructLocal(d, off, std::move(ci.args),
-                                               ci.copyInit, ci.valueInit));
-            }
-            if (quals.isConstexpr) foldLocalObject(d, off, inits, builtFrom);
-            flushOverObject(inits, Alive{ d.name, off, d.type->unqualified() }, d.pos);
-            if (destructorOf(d.type) != nullptr)
-                alive_.push_back(Alive{ d.name, off, d.type->unqualified() });
+            buildClassLocal(d, off, ci, inits, !early && quals.alignAs == 0, quals.isConstexpr);
             continue;  // the comma belongs to the loop condition
         }
 
@@ -912,6 +869,54 @@ StmtPtr Parser::initRangeLocal(const std::string &name, const Type *t, int off,
     return StmtPtr(new Block(std::move(out)));
 }
 
+void Parser::buildClassLocal(const Declared &d, int off, CtorInit &ci, std::vector<StmtPtr> &inits,
+                             bool mayAdopt, bool isConstexpr) {
+    // The backing array and the list object, before the constructor
+    // that reads them - a list-init only.
+    for (std::size_t z = 0; z < ci.ilSetup.size(); z++)
+        inits.push_back(std::move(ci.ilSetup[z]));
+    const std::size_t builtFrom = inits.size();
+
+    // **Copy elision, in the one case worth having it**: where the initialiser is a call
+    // already returning through a hidden pointer, the object is built straight into this
+    // variable. clang does it at -O0, cl does not; both may.
+    Call *made = ci.args.size() == 1 &&
+                 (d.type->nonTrivialCopy() ||
+                  destructorOf(d.type) != nullptr)
+               ? resultCall(ci.args[0].get()) : nullptr;
+
+    // **And where it is a temporary of the class itself**, `K h = K(5);` and `K h(K(5));`: the temporary
+    // is the variable - its slot is the variable's, no copy or move constructor is called, and what
+    // would have destroyed the temporary at the end of the statement does not (1.78; cl and clang
+    // leave the copy out too, [class.copy]/31).
+    const int isTemporary = mayAdopt && ci.args.size() == 1
+                          ? freshTemporarySlot(*ci.args[0], d.type) : 0;
+
+    if (made != nullptr && made->type() == d.type &&
+        returnsIndirectly(d.type, made->hasThis())) {
+        claimCallResult(*made, off);
+        inits.push_back(StmtPtr(new ExprStmt(std::move(ci.args[0]))));
+    } else if (isTemporary != 0) {
+        adoptTemporary(isTemporary);
+        locals_.back().offset = isTemporary;
+        off = isTemporary;
+        inits.push_back(StmtPtr(new ExprStmt(std::move(ci.args[0]))));
+    } else if (ci.trivialCopy) {
+        ExprPtr target(Var::local(d.name, off));
+        target->setType(d.type);
+        ExprPtr store(new Assign(std::move(target), std::move(ci.args[0])));
+        store->setType(d.type);
+        inits.push_back(StmtPtr(new ExprStmt(std::move(store))));
+    } else {
+        inits.push_back(constructLocal(d, off, std::move(ci.args),
+                                       ci.copyInit, ci.valueInit));
+    }
+    if (isConstexpr) foldLocalObject(d, off, inits, builtFrom);
+    flushOverObject(inits, Alive{ d.name, off, d.type->unqualified() }, d.pos);
+    if (destructorOf(d.type) != nullptr)
+        alive_.push_back(Alive{ d.name, off, d.type->unqualified() });
+}
+
 StmtPtr Parser::rangeForStatement(int scope) {
     StorageClass sc;
     Qualifiers quals;
@@ -1043,9 +1048,28 @@ StmtPtr Parser::rangeForStatement(int scope) {
     // The body, with the loop variable built from `*__b` in front of it.
     enterScope();
     const int inner = enterBlock();
+    // What the variable needs is done each turn: `break` and `continue` leave it as they leave the body's own.
+    const std::size_t turnMark = alive_.size();
+    std::vector<StmtPtr> body;
+    std::vector<std::pair<std::size_t, std::size_t> > turnBuilt;
+    // A class with a constructor or a destructor is built as `T x = *__b;` builds it, [stmt.ranged]/1.
+    const bool constructs = d.type->isStructOrUnion() && !d.type->tag().empty() &&
+                            (hasConstructors(d.type->tag()) || destructorOf(d.type) != nullptr);
+    CtorInit ci;
+    if (constructs) {
+        if (!hasConstructors(d.type->tag()) && elem->unqualified() != d.type->unqualified())
+            deref = convert(std::move(deref), d.type->unqualified());
+        ci.copyInit = true;
+        ci.args.push_back(std::move(deref));
+        judgeConstructorArguments(d, ci);
+    }
     const int vSlot = declare(d.name, d.type, d.pos, quals.alignAs);
     ExprPtr take;
-    if (d.type->isReference()) {
+    if (constructs) {
+        locals_.back().guardsJump = true;
+        buildClassLocal(d, vSlot, ci, body, quals.alignAs == 0, false);
+        if (alive_.size() != turnMark) turnBuilt.push_back(std::make_pair(body.size(), alive_.size()));
+    } else if (d.type->isReference()) {
         // **`T &x : a` binds x to the element** - [stmt.ranged]/1 - so the
         // slot holds the element's address, read through as every reference is.
         const Type *slotType = types_.pointerTo(d.type->referent());
@@ -1064,15 +1088,20 @@ StmtPtr Parser::rangeForStatement(int scope) {
         take->setType(d.type);
     }
 
-    std::vector<StmtPtr> body;
-    body.push_back(StmtPtr(new ExprStmt(std::move(take))));
+    if (take != nullptr) body.push_back(StmtPtr(new ExprStmt(std::move(take))));
     loopDepth_++;
-    loopMarks_.push_back(alive_.size());
-    breakMarks_.push_back(alive_.size());
+    loopMarks_.push_back(turnMark);
+    breakMarks_.push_back(turnMark);
     body.push_back(statement());
     breakMarks_.pop_back();
     loopMarks_.pop_back();
     loopDepth_--;
+    if (alive_.size() != turnMark) {
+        emitDestructors(body, turnMark, rpos);
+        body = target_.microsoftNames() ? wrapMsCleanups(std::move(body), turnBuilt, turnMark, rpos)
+                                        : wrapCleanups(std::move(body), turnBuilt, turnMark, rpos);
+        alive_.resize(turnMark);
+    }
     leaveBlock();
     leaveScope();
     Block *inside = new Block(std::move(body));

@@ -1307,7 +1307,13 @@ Parser::CtorInit Parser::readConstructorInitialiser(const Declared &d) {
         ci.copyInit = true;
         args.push_back(assign());
     }
+    judgeConstructorArguments(d, ci);
+    return ci;
+}
 
+// What the arguments, once read, still need before a constructor is chosen for them.
+void Parser::judgeConstructorArguments(const Declared &d, CtorInit &ci) {
+    std::vector<ExprPtr> &args = ci.args;
     // **One argument of another class that converts to this one through
     // a conversion function** becomes a T here - [over.ics.user], and
     // for `T t(v)` an explicit one too, [over.match.copy]/1.
@@ -1383,7 +1389,6 @@ Parser::CtorInit Parser::readConstructorInitialiser(const Declared &d) {
     ci.trivialCopy =
         sameClass && mover == nullptr &&
         copyConstructorOf(d.type->unqualified()) == nullptr;
-        return ci;
 }
 
 // ---- Dynamic initialisation: the objects that are built before main --------

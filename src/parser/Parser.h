@@ -2112,6 +2112,11 @@ private:
         bool trivialCopy = false;
     };
     CtorInit readConstructorInitialiser(const Declared &d);
+    void judgeConstructorArguments(const Declared &d, CtorInit &ci);
+    // A class object of a block built from its initialiser into the slot just declared for it, and alive from there.
+    // `mayAdopt`: it may take the slot of a temporary of its class instead.
+    void buildClassLocal(const Declared &d, int off, CtorInit &ci, std::vector<StmtPtr> &inits,
+                         bool mayAdopt, bool isConstexpr);
 
     // **Dynamic initialisation** - [basic.start.init]/2 and [stmt.dcl]/4. The
     // statements of _GLOBAL__sub_I_<file>, its frame and its guards, built as

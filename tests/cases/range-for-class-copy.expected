@@ -1,0 +1,16 @@
+1/4 2/4 3/4 | 1 3 copies 3 live 3
+continue 4 live 6
+break 13 live 6
+return 9 live 6
+goto 14 live 6
+nested 50 live 6
+template 6 live 6
+2 4 6 converted live 6
+8 9 by conversion live 6
+5 6 101 102 
+3 4 destroyed 2
+10 20 30 by value live 6
+4 5 list live 6
+5 6
+3 7 1
+left 0
