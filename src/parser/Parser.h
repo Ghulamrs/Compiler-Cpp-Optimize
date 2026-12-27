@@ -878,6 +878,8 @@ private:
     const Type *realizeMemberClass(const Type *t, bool required = false);
     // The packs of the class template being instantiated, by instantiatingParams_, as they are bound now.
     Packs instantiatingPacks() const;
+    struct DefaultBinding;
+    DefaultBinding boundHere() const;
     // `template <> struct S<int>::In { ... };` - [temp.expl.spec]/1 for a member class, at the `<` after S.
     void memberClassSpecialization(const TemplateDecl &primary, Kind kind, bool isClass, std::size_t pos);
     // Set while a class template is being instantiated.
@@ -3121,7 +3123,13 @@ private:
     bool inDependentBase(const Type *cls, const Type *owner) const;
 
     // Where a member's default value is, and what it is read with: its namespace, its class template's arguments.
-    struct MemberInit { std::size_t at; std::vector<std::string> within; DefaultBinding with; };
+    struct MemberInit {
+        std::size_t at;
+        std::vector<std::string> within;
+        DefaultBinding with;
+        std::size_t globals, enums;    // how many of each it can see
+    };
+    std::size_t globalsSeen_ = 0, enumsSeen_ = 0;
     std::map<std::string, MemberInit> memberInit_;
     // **[class.union]/5, an anonymous union.** Its members' positions, recorded as its body is read,
     // for the refusals the class around it raises; the `$S<n>` count clang numbers its objects by.

@@ -76,6 +76,44 @@ const Type *Parser::memberTypeWalk(const Type *t) {
     return t;
 }
 
+// Every template argument a name stands for here: the class template's being instantiated, and those of the function or
+// member function whose body this is.
+Parser::DefaultBinding Parser::boundHere() const {
+    DefaultBinding out{ instantiatingParams_, instantiatingBinding_, instantiatingValues_, instantiatingPacks() };
+    out.binding.resize(out.params.size(), nullptr);
+    out.values.resize(out.params.size(), 0);
+    const auto add = [&](const std::string &name, const Type *of, const Type *bound, long long value) {
+        for (const TemplateParam &p : out.params) if (p.name == name) return static_cast<TemplateParam *>(nullptr);
+        TemplateParam p;
+        p.name = name;
+        p.type = of;
+        out.params.push_back(p);
+        out.binding.push_back(bound);
+        out.values.push_back(value);
+        out.packs.push_back(PackMembers());
+        return &out.params.back();
+    };
+    for (const auto &one : boundTypeParams_) {
+        const auto at = typedefIndex_.find(one.first);
+        if (at != typedefIndex_.end()) add(one.first, nullptr, typedefs_[at->second].type, 0);
+    }
+    for (const auto &one : boundValueParams_) {
+        const auto at = enumIndex_.find(one.first);
+        if (at == enumIndex_.end() || nonTypePatternParams_.count(one.first) != 0) continue;
+        const EnumConst &e = enums_[at->second];
+        add(one.first, e.paramType != nullptr ? e.paramType : types_.intType(), nullptr, e.value);
+    }
+    for (const auto &one : packs_) {
+        if (one.second.isTemplate) continue;
+        if (TemplateParam *p = add(one.first, one.second.isValue ? one.second.valueType : nullptr, nullptr, 0)) {
+            p->isPack = true;
+            out.packs.back() = PackMembers(one.second.types);
+            out.packs.back().values = one.second.values;
+        }
+    }
+    return out;
+}
+
 Parser::Packs Parser::instantiatingPacks() const {
     Packs out;
     for (const TemplateParam &p : instantiatingParams_) {
@@ -1730,8 +1768,8 @@ const Type *Parser::structOrUnionSpecifier(Kind kind, bool isClass) {
                         at_ = save;
                     }
                 }
-                memberInit_[tag + "::" + d.name] = MemberInit{ at_, namespaceStack_,
-                    DefaultBinding{ instantiatingParams_, instantiatingBinding_, instantiatingValues_, instantiatingPacks() } };
+                memberInit_[tag + "::" + d.name] = MemberInit{ at_, namespaceStack_, boundHere(),
+                                                                    globals_.size(), enums_.size() };
                 skipMemberInitialiser();
             }
             long long endBits = (at + slot->size(target_)) * 8;

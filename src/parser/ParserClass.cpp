@@ -6391,9 +6391,16 @@ StmtPtr Parser::memberInitialiser(const std::string &tag, const Type *type,
     if (!ownThis) locals_.push_back(Local{ "this", thisSlot, types_.pointerTo(type), false, std::string() });
     // And the namespace it was written in: what builds the object may be in another, as std::vector's members are.
     struct RestoreClass {
-        Parser *p; const Type *was; std::vector<std::string> ns;
-        ~RestoreClass() { p->currentClass_ = was; p->namespaceStack_.swap(ns); }
-    } restoreClass{ this, currentClass_, it->second.within };
+        Parser *p; const Type *was; std::vector<std::string> ns; std::size_t globals, enums;
+        ~RestoreClass() {
+            p->currentClass_ = was;
+            p->namespaceStack_.swap(ns);
+            p->globalsSeen_ = globals;
+            p->enumsSeen_ = enums;
+        }
+    } restoreClass{ this, currentClass_, it->second.within, globalsSeen_, enumsSeen_ };
+    globalsSeen_ = it->second.globals;
+    enumsSeen_ = it->second.enums;
     currentClass_ = type;
     namespaceStack_.swap(restoreClass.ns);
     Bound held(this);

@@ -281,11 +281,21 @@ std::string Parser::directiveLevel(const std::string &nominated) const {
 std::string Parser::enclosingNamespaceKey(const std::string &name,
                                           bool (Parser::*exists)(const std::string &) const) const {
     if (name.find("::") != std::string::npos) return std::string();
+    // Read after the place it was written, a member's own initialiser takes the nearest name that place could see.
+    const auto tooLate = [&](const std::string &key) {
+        if (exists == &Parser::hasGlobalNamed) return globalsSeen_ != 0 && globalIndex_.find(key)->second >= globalsSeen_;
+        if (exists == &Parser::hasEnumNamed) return enumsSeen_ != 0 && enumIndex_.find(key)->second >= enumsSeen_;
+        return false;
+    };
+    std::string later;
     for (std::size_t i = namespaceStack_.size(); i-- > 0; ) {
         std::string prefix;
         for (std::size_t k = 0; k <= i; k++) prefix += namespaceStack_[k] + "::";
         const std::string key = followUsingDeclaration(prefix + name);
-        if ((this->*exists)(key)) return key;
+        if ((this->*exists)(key)) {
+            if (!tooLate(key)) return key;
+            if (later.empty()) later = key;
+        }
         // a directive's names at the level they are found at, as qualifyForLookup has them ([namespace.udir]/2)
         for (std::size_t u = usingNamespaces_.size(); u-- > 0; ) {
             if (directiveLevel(usingNamespaces_[u]) != prefix) continue;
@@ -293,7 +303,7 @@ std::string Parser::enclosingNamespaceKey(const std::string &name,
             if ((this->*exists)(via)) return via;
         }
     }
-    return std::string();
+    return !later.empty() && (this->*exists)(name) && !tooLate(name) ? std::string() : later;
 }
 
 std::string Parser::namespaceNamed(const std::string &first) const {
