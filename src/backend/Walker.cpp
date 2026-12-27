@@ -36,6 +36,8 @@ public:
     void visit(const Assign &n) override { n.target().accept(*this); n.value().accept(*this); }
     void visit(const Unary &n) override {
         note(n);
+        const Expr *c = nullptr, *a = nullptr, *b = nullptr;
+        if (Walker::chosenLvalues(n, c, a, b)) { c->accept(*this); a->accept(*this); b->accept(*this); return; }
         if (n.op() == '&') addresses.push_back(&n.operand());
         n.operand().accept(*this);
     }

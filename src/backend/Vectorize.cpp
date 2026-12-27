@@ -157,7 +157,8 @@ private:
     bool expr(const Expr &e, int d, const Env *env);
     bool pair(const char *op, const Binary &b, int d, const Env *env);
     bool call(const Call &c, int d, const Env *env);
-    bool pick(const Conditional &q, int d, const Env *env);
+    bool pick(const Expr &cond, const Expr &a, const Expr &b, int d, const Env *env);
+    static bool chooses(const Expr &e);
     bool times(const Binary &b, int d, const Env *env);
     bool counted(const For &n);
     bool body(const For &n);
@@ -343,6 +344,8 @@ bool LoopVectorizer::expr(const Expr &e, int d, const Env *env) {
     if (const Call *c = dynamic_cast<const Call *>(&e)) return call(*c, d, env);
     if (!laneType(t)) return false;
     if (const Unary *u = dynamic_cast<const Unary *>(&e)) {
+        const Expr *c = nullptr, *a = nullptr, *b = nullptr;
+        if (X86_64Linux::chosenLvalues(*u, c, a, b)) return lane_ == Word && pick(*c, *a, *b, d, env);
         if (u->op() != '-' || !expr(u->operand(), d, env)) return false;
         temps_ = std::max(temps_, d + 2);
         if (!emit_) return true;
@@ -357,7 +360,7 @@ bool LoopVectorizer::expr(const Expr &e, int d, const Env *env) {
         }
         return true;
     }
-    if (const Conditional *q = dynamic_cast<const Conditional *>(&e)) return lane_ == Word && pick(*q, d, env);
+    if (const Conditional *q = dynamic_cast<const Conditional *>(&e)) return lane_ == Word && pick(q->cond(), q->thenArm(), q->elseArm(), d, env);
     if (const Cast *c = dynamic_cast<const Cast *>(&e)) {
         // int and unsigned are the same lanes; a narrower element came widened as its own type says
         const Type *f = c->value().type();
@@ -447,33 +450,64 @@ bool LoopVectorizer::call(const Call &c, int d, const Env *env) {
     return ok;
 }
 
+bool LoopVectorizer::chooses(const Expr &e) {
+    const Expr &x = bare(e), *c = nullptr, *a = nullptr, *b = nullptr;
+    const Unary *u = dynamic_cast<const Unary *>(&x);
+    return dynamic_cast<const Conditional *>(&x) != nullptr || (u != nullptr && X86_64Linux::chosenLvalues(*u, c, a, b));
+}
+
 // c ? a : b as (a & m) | (b & ~m), m the comparison in every bit of its lane.
-bool LoopVectorizer::pick(const Conditional &q, int d, const Env *env) {
-    const Binary *c = dynamic_cast<const Binary *>(&bare(q.cond()));
+bool LoopVectorizer::pick(const Expr &cond, const Expr &a, const Expr &b, int d, const Env *env) {
+    const Binary *c = dynamic_cast<const Binary *>(&bare(cond));
     if (c == nullptr || !whole(c->lhs().type(), 4) || !whole(c->rhs().type(), 4)) return false;
-    const bool equality = c->op() == BinOp::Eq || c->op() == BinOp::Ne;
-    if (!equality && !(c->lhs().type()->isSigned(target_) && c->rhs().type()->isSigned(target_))) return false;
-    const Expr *first = &c->lhs(), *second = &c->rhs();
-    bool turned = false;
+    const Expr *first = &c->lhs(), *second = &c->rhs(), *yes = &a, *no = &b;
     switch (c->op()) {
     case BinOp::Gt: case BinOp::Eq: break;
     case BinOp::Lt: std::swap(first, second); break;
-    case BinOp::Le: case BinOp::Ne: turned = true; break;
-    case BinOp::Ge: std::swap(first, second); turned = true; break;
+    case BinOp::Le: case BinOp::Ne: std::swap(yes, no); break;
+    case BinOp::Ge: std::swap(first, second); std::swap(yes, no); break;
     default: return false;
     }
-    if (!expr(*first, d, env) || !expr(*second, d + 1, env)) return false;
-    if (emit_) ins(equality ? "pcmpeqd" : "pcmpgtd", reg(xmm(d + 1)), reg(xmm(d)));
-    arms_++;
-    const bool ok = expr(turned ? q.elseArm() : q.thenArm(), d + 1, env);
-    if (ok && emit_) ins("pand", reg(xmm(d)), reg(xmm(d + 1)));
-    const bool both = ok && expr(turned ? q.thenArm() : q.elseArm(), d + 2, env);
-    arms_--;
-    if (both && emit_) {
-        ins("pandn", reg(xmm(d + 2)), reg(xmm(d)));
-        ins("por", reg(xmm(d + 1)), reg(xmm(d)));
+    const bool equality = c->op() == BinOp::Eq || c->op() == BinOp::Ne;
+    // an unsigned comparison is a signed one of the two with their top bits turned over
+    const bool over = !equality && !(c->lhs().type()->isSigned(target_) && c->rhs().type()->isSigned(target_));
+    // an arm that chooses in its turn goes first, while the registers above it are free
+    const Expr *deep = chooses(*no) ? no : chooses(*yes) ? yes : nullptr;
+    const auto arm = [&](const Expr &e, int at) { arms_++; const bool ok = expr(e, at, env); arms_--; return ok; };
+    if (deep != nullptr && !arm(*deep, d)) return false;
+    const int m = deep != nullptr ? d + 1 : d;
+    const std::string mask = xmm(m), x1 = xmm(m + 1), x2 = xmm(m + 2);
+
+    if (!expr(*first, m, env)) return false;
+    const int h = !over && (env == nullptr || dynamic_cast<const Num *>(second) != nullptr) ? hold(*second) : -1;
+    if (h < 0 && !expr(*second, m + 1, env)) return false;
+    temps_ = std::max(temps_, m + (over ? 3 : 2));
+    if (emit_) {
+        if (over) {
+            ins("pcmpeqd", reg(x2), reg(x2));
+            ins("pslld", imm(31), reg(x2));
+            ins("pxor", reg(x2), reg(mask));
+            ins("pxor", reg(x2), reg(x1));
+        }
+        ins(equality ? "pcmpeqd" : "pcmpgtd", reg(h >= 0 ? fixed_[h].reg : x1), reg(mask));
     }
-    return both;
+    if (deep == nullptr) {
+        if (!arm(*yes, m + 1)) return false;
+        if (emit_) ins("pand", reg(mask), reg(x1));
+        if (!arm(*no, m + 2)) return false;
+        if (!emit_) return true;
+        ins("pandn", reg(x2), reg(mask));
+        ins("por", reg(x1), reg(mask));
+        return true;
+    }
+    if (!arm(deep == no ? *yes : *no, m + 1)) return false;
+    if (!emit_) return true;
+    const std::string x = xmm(d);
+    ins("pand", reg(mask), reg(deep == no ? x1 : x));
+    ins("pandn", reg(deep == no ? x : x1), reg(mask));
+    if (deep == no) ins("por", reg(x1), reg(mask));
+    ins(deep == no ? "movdqa" : "por", reg(mask), reg(x));
+    return true;
 }
 
 bool LoopVectorizer::times(const Binary &b, int d, const Env *env) {
@@ -604,9 +638,8 @@ bool LoopVectorizer::plan(const For &n) {
                                               : std::vector<std::string>{"%r8", "%r9", "%r10", "%r11", "%rsi", "%rdi"};
     if (streams_.size() > free.size() || streams_.empty()) return false;
     for (std::size_t k = 0; k < streams_.size(); k++) streams_[k].reg = free[k];
-    // Microsoft's convention keeps xmm6 up for the caller.
     int next = temps_ + (sum_ != nullptr ? 1 : 0);
-    if (next + static_cast<int>(fixed_.size()) > (ms_ ? 6 : 16)) return false;
+    if (next + static_cast<int>(fixed_.size()) > (ms_ ? 12 : 16)) return false;
     for (Fixed &f : fixed_) f.reg = xmm(next++);
     return true;
 }
@@ -688,6 +721,16 @@ void LoopVectorizer::write() {
             g_.a_->ins("jb", lbl(skip));
         }
     }
+    // Microsoft's convention keeps xmm6 up for the caller: each this loop takes is put by in two halves
+    std::vector<int> halves;
+    const int used = temps_ + (sum_ != nullptr ? 1 : 0) + static_cast<int>(fixed_.size());
+    for (int k = 6; ms_ && k < used; k++) {
+        halves.push_back(g_.tempDepth_);
+        ins("movdqa", reg(xmm(k)), reg("%xmm0"));
+        g_.pushF();
+        ins("psrldq", imm(8), reg("%xmm0"));
+        g_.pushF();
+    }
     for (const Fixed &f : fixed_) {
         const int size = f.value->type()->size(target_);
         if (f.value->type()->isFloating()) ins("movsd", g_.tempSlot(f.temp), reg(f.reg));
@@ -721,6 +764,11 @@ void LoopVectorizer::write() {
         }
         ins("movd", reg(s), reg("%eax"));
         ins("addl", reg("%eax"), g_.local(sum_->offset()));
+    }
+    for (std::size_t k = 0; k < halves.size(); k++) {
+        ins("movsd", g_.tempSlot(halves[k]), reg(xmm(6 + static_cast<int>(k))));
+        ins("movsd", g_.tempSlot(halves[k] + 1), reg("%xmm0"));
+        ins("punpcklqdq", reg("%xmm0"), reg(xmm(6 + static_cast<int>(k))));
     }
     g_.a_->defLabel(skip);
     g_.tempDepth_ = temps;

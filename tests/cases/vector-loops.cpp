@@ -24,6 +24,8 @@ static unsigned hash() {
     return h;
 }
 static int larger(int a, int b) { return a > b ? a : b; }
+static int within(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static unsigned lesser(unsigned a, unsigned b) { return a < b ? a : b; }
 static float blend(float a, float b) { return a * 0.5f + b; }
 #define SHAPE(name, body) \
     static unsigned name(int n, int *p, const int *q) { unsigned s = 0; for (int i = 0; i < n; i++) body; (void)p; (void)q; return s; } \
@@ -33,6 +35,8 @@ SHAPE(adds, p[i] += q[i] * k)
 SHAPE(shifts, ia[i] = ((ib[i] << 3) ^ (ic[i] >> 5)) - i % 1)
 SHAPE(arms, ia[i] = ib[i] < 0 ? -ib[i] : ib[i] + ic[i + 1])
 SHAPE(calls, ia[i] = larger(ib[i], abs(ic[i])))
+SHAPE(clamps, s += (unsigned)(within(ib[i], -200, 300) - larger(ia[i], ib[i + 1])))
+SHAPE(unsigneds, ia[i] = (int)lesser((unsigned)ia[i], (unsigned)ic[i]))
 SHAPE(shorts, s += (unsigned)(sa[i] * sb[i] >> 4))
 SHAPE(bytes, s += (unsigned)abs(ua[i] - ub[i]))
 SHAPE(moved, sa[i + 1] = sb[i])
@@ -57,7 +61,7 @@ static void check(const char *name, Loop many, Loop one) {
 }
 #define CHECK(name) check(#name, name, name##_one)
 int main() {
-    CHECK(copies); CHECK(adds); CHECK(shifts); CHECK(arms); CHECK(calls); CHECK(shorts); CHECK(bytes);
+    CHECK(copies); CHECK(adds); CHECK(shifts); CHECK(arms); CHECK(calls); CHECK(clamps); CHECK(unsigneds); CHECK(shorts); CHECK(bytes);
     CHECK(moved); CHECK(over); CHECK(back); CHECK(clears); CHECK(singles); CHECK(doubles); CHECK(cell);
     printf("%d loops, %d wrong\n", loops, wrong);
     return 0;
