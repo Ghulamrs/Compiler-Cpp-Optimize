@@ -213,6 +213,7 @@ private:
                 const Reg *r = slotOf(i, slot);
                 if (r == nullptr || definer[r->id] < 0) continue;
                 if (slot == 2 && i.b.kind == Operand::Register && (roles.b & kWrite)) continue;   // written, not read
+                if (slot == 0 && i.a.kind == Operand::Register && roles.a == 0) continue;         // `xor %r, %r` reads nothing
                 const Step &def = seq_[definer[r->id]];
                 if (def.narrow && !readsNarrow(i, slot)) return def.k;
                 const int vn = curVn[r->id];
@@ -605,7 +606,7 @@ bool widenCounterIn(Function &fn, const Loops::Loop &loop) {
                 bool renamed = false;
                 for (Operand *o : {&u.a, &u.b}) {
                     const unsigned role = o == &u.a ? roles.a : roles.b;
-                    if (o->kind == Operand::Register && o->reg.id == d && !(role & kWrite)) { o->reg.id = r; renamed = true; }
+                    if (o->kind == Operand::Register && o->reg.id == d && role == kRead) { o->reg.id = r; renamed = true; }
                     if (o->basedOnReg() && o->reg.id == d) { o->reg.id = r; renamed = true; }
                     if (o->indexed() && o->index.id == d) { o->index.id = r; renamed = true; }
                 }
