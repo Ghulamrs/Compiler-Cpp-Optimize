@@ -34,6 +34,9 @@ bool divideByConstant(Stream &s, Flow &f);
 struct Function;
 // **A loop-invariant computation moves in front of the loop**, into a register dead there - see OptHoist.cpp.
 bool hoistInvariants(Function &fn);
+// **A floating local held in an xmm register while no call is in the way** - see OptFloats.cpp.
+bool floatLocals(Function &fn);
+bool forwardFloats(Function &fn);
 bool hoistXmmSlots(Function &fn);
 bool widenCounters(Function &fn);
 

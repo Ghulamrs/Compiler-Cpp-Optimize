@@ -66,7 +66,20 @@ struct HoistInvariants : Pass {
     bool execute(Function &fn) override { return hoistInvariants(fn); }
 };
 
-// **A double the loop reads from an unwritten frame slot, held in a free xmm register**; a speed level's alone.
+// **Floating locals into xmm registers**, once every register is a physical one.
+struct FloatLocals : Pass {
+    FloatLocals() : Pass(PassInfo{"float-locals", kFlow | kPropPhysical, 0, 0, kTodoBuildFlow}) {}
+    bool gate(const Function &fn) const override { return fn.whole; }
+    bool execute(Function &fn) override { return floatLocals(fn); }
+};
+
+struct ForwardFloats : Pass {
+    ForwardFloats() : Pass(PassInfo{"forward-floats", kFlow | kPropPhysical, 0, 0, kTodoBuildFlow}) {}
+    bool gate(const Function &fn) const override { return fn.whole; }
+    bool execute(Function &fn) override { return forwardFloats(fn); }
+};
+
+// **A double the loop reads from an unwritten frame slot, or a constant, held in a free xmm register**; a speed level's alone.
 struct HoistXmmSlots : Pass {
     HoistXmmSlots() : Pass(PassInfo{"hoist-xmm-slots", kFlow | kPropPhysical, 0, 0, kTodoBuildFlow}) {}
     bool gate(const Function &fn) const override { return fn.whole && !fn.costs().forSize(); }
@@ -238,9 +251,16 @@ std::unique_ptr<Pass> pipelineFor() {
     frame->add(std::move(dse));
     top->add(std::move(frame));
 
+    std::unique_ptr<Group> floats(new Group(PassInfo{"floats", 0, 0, 0, kTodoBuildFlow}, 3, Group::WhenNoneChanged));
+    floats->add(std::unique_ptr<Pass>(new FloatLocals()));
+    floats->add(std::unique_ptr<Pass>(new ForwardFloats()));
+    floats->add(std::unique_ptr<Pass>(new RemoveDead()));
+    top->add(std::move(floats));
+    top->add(std::unique_ptr<Pass>(new HoistXmmSlots()));
+    top->add(std::unique_ptr<Pass>(new ForwardFloats()));
+    top->add(std::unique_ptr<Pass>(new RemoveDead()));
     top->add(std::unique_ptr<Pass>(new FoldIndex()));
     top->add(std::unique_ptr<Pass>(new HoistInvariants()));
-    top->add(std::unique_ptr<Pass>(new HoistXmmSlots()));
     top->add(std::unique_ptr<Pass>(new WidenCounters()));
     top->add(std::unique_ptr<Pass>(new FinishFrame()));
 

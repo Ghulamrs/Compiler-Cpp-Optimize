@@ -131,6 +131,7 @@
     <ClCompile Include="..\src\optimizer\OptDivide.cpp" />
     <ClCompile Include="..\src\optimizer\OptEffects.cpp" />
     <ClCompile Include="..\src\optimizer\OptFlow.cpp" />
+    <ClCompile Include="..\src\optimizer\OptFloats.cpp" />
     <ClCompile Include="..\src\optimizer\OptFrame.cpp" />
     <ClCompile Include="..\src\optimizer\OptHoist.cpp" />
     <ClCompile Include="..\src\optimizer\OptIr.cpp" />

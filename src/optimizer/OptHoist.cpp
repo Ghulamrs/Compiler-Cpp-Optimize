@@ -410,7 +410,8 @@ private:
 namespace {
 
 // **A double read from the frame in a loop that never writes it**, loaded once before the loop into an xmm
-// register the loop leaves alone and the convention lets any function overwrite, each read a register copy.
+// register the loop leaves alone and the convention lets any function overwrite, each read a register copy. A
+// constant the loop makes in a general register for an xmm one is held the same way.
 bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
     Stream &s = fn.stream;
     Flow &f = fn.flow;
@@ -430,9 +431,11 @@ bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
     RegSet touched = 0;
     std::map<long long, std::vector<int>> reads;     // each slot's loads in the loop
     std::set<long long> written;
+    std::map<std::pair<long long, int>, std::vector<int>> constants;     // each value and its width: the moves into xmm
     for (int b : loop.blocks) {
         const Block &blk = f.blocks[b];
         if (blk.leaves) return false;
+        std::map<int, long long> known;
         for (int k = blk.begin; k < blk.end; ++k) {
             if (s[k].kind == Entry::Event && !s[k].debug) return false;
             if (s[k].kind != Entry::Ins || s[k].dead) continue;
@@ -440,6 +443,12 @@ bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
             if (e.opaque || (e.control && s[k].ins.m == "call")) return false;
             touched |= e.reads | e.writes | e.partial;
             const Instr &i = s[k].ins;
+            const bool toXmm = (i.m == "movq" || i.m == "movd") && gpr(i.a) && i.b.kind == Operand::Register && i.b.reg.id >= kXmm0;
+            if (toXmm && known.count(i.a.reg.id))
+                constants[std::make_pair(known[i.a.reg.id], i.m == "movq" ? 8 : 4)].push_back(k);
+            for (int r = 0; r < kGprs; ++r) if ((e.writes | e.partial) & bit(r)) known.erase(r);
+            if ((i.m == "movabs" || isMovQL(i.m)) && gpr(i.b) && i.b.reg.width >= 4 && i.a.kind == Operand::Immediate && i.a.numeric)
+                known[i.b.reg.id] = i.a.value;
             if (i.operands == 2 && i.m == "movsd" && i.a.isMem() && i.a.reg.id == RBP && i.a.scale == 0 &&
                 i.b.kind == Operand::Register && i.b.reg.id >= kXmm0)
                 reads[i.a.disp].push_back(k);
@@ -448,7 +457,7 @@ bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
                     if (o->isMem() && o->reg.id == RBP) written.insert(o->disp);
         }
     }
-    if (reads.empty()) return false;
+    if (reads.empty() && constants.empty()) return false;
     // An address taken at L reaches that scalar local alone, or anything above L where L is no scalar's; one
     // whose register is dead at once is taken nowhere. `taken` holds the ranges an address may reach.
     std::vector<std::pair<long long, long long>> taken;
@@ -488,7 +497,19 @@ bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
         if (clash) continue;
         plan.push_back({d, free[plan.size()]});
     }
-    if (plan.empty()) return false;
+    // A constant wants a general register for a moment, dead where the loop begins.
+    int through = -1;
+    for (int r = 0; r < kGprs; ++r)
+        if (!frameReg(r) && (fn.convention.clobbered & bit(r)) && !(headIn & bit(r))) through = r;
+    std::vector<std::pair<std::pair<long long, int>, int>> made;
+    for (const auto &c : constants)
+        if (through >= 0 && plan.size() + made.size() < free.size()) made.push_back({c.first, free[plan.size() + made.size()]});
+    if (plan.empty() && made.empty()) return false;
+    for (const auto &m : made)
+        for (int k : constants[m.first]) {
+            s[k].ins.m = "movapd";
+            s[k].ins.a = Operand::ofReg(m.second, 16);
+        }
     for (const auto &p : plan)
         for (int k : reads[p.first]) {
             Instr &i = s[k].ins;
@@ -500,6 +521,14 @@ bool hoistXmmSlotsIn(Function &fn, const Loops::Loop &loop) {
         Entry e;
         e.ins = Instr{"movsd", Operand::ofMem(RBP, p.first), Operand::ofReg(p.second, 16), 2};
         s.insert(s.begin() + at, e);
+    }
+    for (const auto &m : made) {
+        const bool wide = m.first.second == 8;
+        Entry load, move;
+        load.ins = Instr{wide ? "movabs" : "mov", Operand::ofImm(m.first.first), Operand::ofReg(through, wide ? 8 : 4), 2};
+        move.ins = Instr{wide ? "movq" : "movd", Operand::ofReg(through, wide ? 8 : 4), Operand::ofReg(m.second, 16), 2};
+        s.insert(s.begin() + at, move);
+        s.insert(s.begin() + at, load);
     }
     return true;
 }

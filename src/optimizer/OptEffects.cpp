@@ -156,7 +156,8 @@ Roles classify(const Instr &i, const Convention &conv, Effects &e) {
         break;
     case Opcode::Move: {
         r.a = op.has(Opcode::kAddress) ? kAddress : kRead;
-        const bool keeps = op.has(Opcode::kMergeXmm) && i.b.kind == Operand::Register && i.a.kind == Operand::Register;
+        const bool keeps = op.has(Opcode::kMergeXmm) && i.b.kind == Operand::Register && i.b.reg.id >= kXmm0 &&
+                           i.b.reg.id < kPhysical && i.a.kind == Operand::Register;
         r.b = keeps ? kWrite | kKeep : kWrite;
         break;
     }
