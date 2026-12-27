@@ -1075,11 +1075,16 @@ StmtPtr Parser::rangeForStatement(int scope) {
         const Type *slotType = types_.pointerTo(d.type->referent());
         ExprPtr var(Var::local(d.name, vSlot));
         var->setType(slotType);
-        ExprPtr where = classIter
-            ? bindReference(d.type, std::move(deref), d.pos, "'" + d.name + "'")
-            : convert(iterVar(bName, bSlot), slotType);
-        take.reset(new Assign(std::move(var), std::move(where)));
-        take->setType(slotType);
+        // An element of another type is converted into a temporary, which lives as long as x does.
+        const bool itself = !classIter && elem->unqualified() == d.type->referent()->unqualified();
+        ExprPtr where = itself ? convert(iterVar(bName, bSlot), slotType)
+                               : bindReference(d.type, std::move(deref), d.pos, "'" + d.name + "'");
+        extendTemporary(*where, d.name + "$held");
+        ExprPtr bind(new Assign(std::move(var), std::move(where)));
+        bind->setType(slotType);
+        body.push_back(StmtPtr(new ExprStmt(std::move(bind))));
+        flushTemporaries(body, true);
+        if (alive_.size() != turnMark) turnBuilt.push_back(std::make_pair(body.size(), alive_.size()));
     } else {
         ExprPtr at = std::move(deref);
         ExprPtr var(Var::local(d.name, vSlot));

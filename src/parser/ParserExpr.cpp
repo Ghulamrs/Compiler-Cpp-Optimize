@@ -2846,6 +2846,8 @@ ExprPtr Parser::bindReference(const Type *ref, ExprPtr init, std::size_t pos,
     if (referent->isPointer() && init->type() != nullptr &&
         (init->type()->isArray() || init->type()->isFunction()))
         init = decay(std::move(init));
+    // A class made from another type by its constructor, or by the other's conversion function: that temporary is bound.
+    if (ExprPtr made = userConversion(ref, init, pos)) return bindReference(ref, std::move(made), pos, what);
     checkAssignable(*init, referent, pos, what);
     const Type *store = referent->unqualified();
     const Type *addrType = types_.pointerTo(referent);
