@@ -44,6 +44,9 @@ bool widenCounters(Function &fn);
 bool alignLoops(Function &fn);
 // The estimated bytes of a whole function that calls nothing, its prologue included; 0 for one that calls.
 int leafBytes(const Function &fn);
+// -O1 on Windows: the heads of the loops of at most `line` bytes that call nothing are aligned. Whether the function
+// has one or calls itself, and so should start a line of its own: placed by chance, quicksort ran 1.3 to 2.5 times cl's.
+bool alignTight(Function &fn, int line);
 
 // **A jump that only jumps on, and a constant that decides the compare-and-branch it reaches** - see OptJumps.cpp.
 bool threadJumps(Function &fn);

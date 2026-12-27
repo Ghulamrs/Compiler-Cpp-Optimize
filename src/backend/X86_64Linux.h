@@ -52,6 +52,7 @@ public:
     using Walker::visit;
     void run(const Program &program) override;
     void setOptimize(int level) override;
+    void setOptimizeForSize(bool size) override;
 
     void visit(const Num &) override;
     void visit(const Var &) override;

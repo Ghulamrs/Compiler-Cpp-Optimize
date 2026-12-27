@@ -6,6 +6,7 @@
 #include "OptPasses.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -116,6 +117,39 @@ int leafBytes(const Function &fn) {
         n += bytesOf(e.ins);
     }
     return n;
+}
+
+bool alignTight(Function &fn, int line) {
+    std::map<std::string, int> labels;
+    struct Run { int from, to; };
+    std::vector<Run> loops;
+    bool itself = false;
+    for (int k = 0; k < static_cast<int>(fn.stream.size()); ++k) {
+        const Entry &e = fn.stream[k];
+        if (e.dead) continue;
+        if (e.kind == Entry::Label) { labels[e.label] = k; continue; }
+        if (e.kind != Entry::Ins) continue;
+        if (e.ins.m == "call" && e.ins.a.text == fn.name) itself = true;
+        if (e.ins.m[0] != 'j') continue;
+        const auto head = labels.find(e.ins.a.text);
+        if (head != labels.end()) loops.push_back(Run{head->second, k});
+    }
+    std::set<int> heads;
+    for (const Run &loop : loops) {
+        bool tight = bytesFrom(fn.stream, loop.from, loop.to + 1) <= line;
+        for (const Run &in : loops)
+            if (&in != &loop && loop.from <= in.from && in.to <= loop.to) tight = false;   // not the innermost
+        for (int k = loop.from; tight && k < loop.to; ++k)
+            if (!fn.stream[k].dead && fn.stream[k].kind == Entry::Ins && fn.stream[k].ins.m == "call") tight = false;
+        if (tight) heads.insert(loop.from);
+    }
+    for (auto at = heads.rbegin(); at != heads.rend(); ++at) {
+        Entry e;
+        e.kind = Entry::Event;
+        e.event = [line](Spelling &s) { s.loopAlign(line); };
+        fn.stream.insert(fn.stream.begin() + *at, e);
+    }
+    return itself || !heads.empty();
 }
 
 bool alignLoops(Function &fn) {

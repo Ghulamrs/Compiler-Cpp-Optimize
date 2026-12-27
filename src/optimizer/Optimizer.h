@@ -49,6 +49,8 @@ public:
     // Whether the function's address is in some object's data - a vtable slot, a table of pointers - so a
     // small leaf is called out of line and kept inside one line (OptAlign.cpp); one called directly is inlined.
     void calledIndirectly(bool yes) { indirect_ = yes; }
+    // -O1 on Windows: the line a function with a tight loop starts, see opt::alignTight.
+    void keepTight(int line) { tightLine_ = line; }
     // The function's scalar locals, candidates for registers.
     void frame(std::vector<opt::Local> locals);
     // **The walker's temporaries are slots at -(kTempBase + 8(t + 1)) while it
@@ -144,6 +146,7 @@ private:
     std::size_t held_ = 0;
     bool inlining_ = false;
     bool indirect_ = false;
+    int tightLine_ = 0;
     int inlineBase_ = 0;
     std::vector<int> outerBases_;       // the bases of the callees this one is walked inside
     // The bytes of inlined callees' frames that are not their scalars.

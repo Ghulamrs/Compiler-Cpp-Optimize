@@ -86,6 +86,8 @@ public:
     void align(int n) override;
     void loopAlign(int bytes) override;
     void functionBoundary(int n) override { boundary_ = n; }
+    bool packFunctions(int n) override { boundary_ = n; packed_ = true; return true; }
+    void functionAlign(int bytes) override;
     void zero(int n) override;
     void dataInt(int size, long long v) override;
     void dataSym(const std::string &sym, long long off) override;
@@ -111,6 +113,8 @@ private:
     // object's ALIGN, a section change, a function or the end of the file.
     bool mergeable_ = false;          // the open function is in a COMDAT
     int boundary_ = 0;                // where functions start, past the 16 of .CODE: in a segment of their own
+    bool packed_ = false;             // only the functions functionAlign names start there
+    std::size_t functionAt_ = std::string::npos;   // the open function's ALIGN goes in here
     std::string pendingComdat_;       // weakDefinition named the next object
     std::string dataBlock_;           // the segment an ENDS is owed to
     bool dataBlockUsed_ = false;      // its object has begun: the next ALIGN closes it

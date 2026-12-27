@@ -219,6 +219,8 @@ public:
     // Where every function of the file starts, set before the first one. On Windows alone, whose functions had no
     // alignment: the same loop ran 38% slower where the code before it had changed length (2026-12-27).
     virtual void functionBoundary(int n) { (void)n; }
+    // The same, with functions packed and only those functionAlign names starting a line. Whether the target packs them.
+    virtual bool packFunctions(int n) { (void)n; return false; }
     virtual void zero(int n) = 0;
     virtual void dataInt(int size, long long v) = 0;
 
@@ -311,6 +313,7 @@ class CoffSpelling final : public GnuSpelling {
 public:
     explicit CoffSpelling(std::string &o) : GnuSpelling(o) {}
     void functionBoundary(int n) override { boundary_ = n; }
+    bool packFunctions(int) override { return true; }
 
     void functionBegin(const std::string &name, bool exported,
                        bool mergeable) override;

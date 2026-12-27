@@ -495,11 +495,13 @@ void MasmSpelling::functionBegin(const std::string &name, bool exported,
     closeDataBlock();
     if (seg_ != Code) { o_ += "\n.CODE\n"; seg_ = Code; }
     mergeable_ = comdat_ && mergeable;
-    if (mergeable_) o_ += ".text$mn SEGMENT ALIGN(" + std::to_string(boundary_ > 0 ? boundary_ : 16) + ") 'CODE' COMDAT(" + mangle(name) + ")\n";
+    if (mergeable_) o_ += ".text$mn SEGMENT ALIGN(" + std::to_string(boundary_ > 0 && !packed_ ? boundary_ : 16) + ") 'CODE' COMDAT(" + mangle(name) + ")\n";
     else if (boundary_ > 0) {
         const std::string n = std::to_string(boundary_);
-        o_ += ".text$n" + n + " SEGMENT ALIGN(" + n + ") 'CODE'\n  ALIGN " + n + "\n";
+        o_ += ".text$n" + n + " SEGMENT ALIGN(" + n + ") 'CODE'\n";
+        if (!packed_) o_ += "  ALIGN " + n + "\n";
     }
+    functionAt_ = o_.size();
 
     // **`PROC`, not `PROC FRAME`, and the unwind data written by hand.** No MASM
     // directive reaches the handler *data* inside UNWIND_INFO, and cl writes
@@ -507,6 +509,17 @@ void MasmSpelling::functionBegin(const std::string &name, bool exported,
     fnName_ = name;
     o_ += mangle(name); o_ += " PROC\n";
     o_ += "$LNbeg$"; o_ += mangle(name); o_ += ":\n";
+}
+
+void MasmSpelling::functionAlign(int) {
+    if (!packed_ || functionAt_ == std::string::npos || o_.compare(functionAt_, mangle(fnName_).size() + 6, mangle(fnName_) + " PROC\n") != 0) return;
+    const std::string line = std::to_string(boundary_);
+    if (!mergeable_) o_.insert(functionAt_, "  ALIGN " + line + "\n");
+    else {
+        const std::size_t at = o_.rfind("ALIGN(16)", functionAt_);
+        o_.replace(at, 9, "ALIGN(" + line + ")");
+    }
+    functionAt_ = std::string::npos;
 }
 
 // See Spelling::stateLabel; cl writes `npad 1` here.

@@ -221,6 +221,7 @@ void Optimizer::flush() {
         const int bytes = opt::leafBytes(fn_);
         if (bytes > 0 && bytes <= costs().loopLine()) under_.functionAlign(bytes);
     }
+    if (tightLine_ > 0 && fn_.whole && funclets_.empty() && opt::alignTight(fn_, tightLine_)) under_.functionAlign(tightLine_);
     places_.clear();
     lostStores_.clear();
     if (describe_) placeRegisters(fn_);

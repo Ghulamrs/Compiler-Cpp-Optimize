@@ -1778,8 +1778,14 @@ void X86_64Linux::setOptimize(int level) {
     optimizer_.reset(new Optimizer(*a_, abi_, level));
     // A line, as a loop is kept in one: nothing moves against the lines when what is in front of a function changes.
     if (optimizer_->costs().loopLine() > 0) plain_->functionBoundary(optimizer_->costs().loopLine());
+    else if (plain_->packFunctions(64)) optimizer_->keepTight(64);
     if (optimizer_->costs().inlines()) inliner_.reset(new Inliner(optimizer_->costs()));
     a_ = optimizer_.get();
+}
+
+// -Os pads nothing.
+void X86_64Linux::setOptimizeForSize(bool size) {
+    if (size && optimizer_) optimizer_->keepTight(0);
 }
 
 void X86_64Linux::finishChunk() {
